@@ -14,7 +14,7 @@
   const BACKUP_KEY = 'worklog.backup.v1';
   const ARCHIVE_KEY = 'worklog.archive.v1';
   const DATA_V = 2;
-  const APP_VERSION = '0.8.5';
+  const APP_VERSION = '0.8.6';
   const SYNC_KEY = 'worklog.sync.v1';   // connexion au NAS : jeton et suivi, gardés sur ce téléphone uniquement
   const LANG_KEY = 'worklog.lang';
   const NS = 'http://www.w3.org/2000/svg';
@@ -143,9 +143,16 @@
     swap: '<path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>',
     sliders: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
   };
+  // Trusted Types (CSP de index.html) : une seule politique, qui n'accepte que les icônes ci-dessus et 'sw.js'.
+  // Sans window.trustedTypes (Safari iOS selon version), les valeurs restent de simples textes.
+  const TT = window.trustedTypes ? window.trustedTypes.createPolicy('worklog', {
+    createHTML: (s) => { if (Object.values(ICONS).includes(s)) return s; throw new TypeError('worklog : HTML refusé'); },
+    createScriptURL: (u) => { if (u === 'sw.js') return u; throw new TypeError('worklog : adresse de script refusée'); },
+  }) : null;
   function icon(name, cls) {
     const el = sv('svg', { viewBox: '0 0 24 24', class: 'ic ' + (cls || ''), 'aria-hidden': 'true' });
-    el.innerHTML = ICONS[name];
+    const s = ICONS[name];
+    if (s) el.innerHTML = TT ? TT.createHTML(s) : s;
     return el;
   }
 
@@ -591,13 +598,48 @@
     return { bw, pct, steps, diag: s.diag === true, nas: { url: str(nas.url, 300).trim(), email: str(nas.email, 200).trim() } };
   }
   const cleanFolders = (a) => [...new Set((Array.isArray(a) ? a : []).filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim().slice(0, 40)))];
+  /* 0.8.6 : suppressions mémorisées pour la synchro NAS (la suppression gagne, docs/contrats/sauvegarde.md).
+     ids : identifiant de série -> date de la suppression ; wipe : date du dernier « Tout supprimer ».
+     Les suppressions de plus de 400 jours sont oubliées (taille bornée). */
+  const GONE_MS = 400 * 86400000;
+  const GONE_MAX = 20000;   // contrat 4 : au plus 20 000 suppressions, les plus récentes gardées
+  function cleanGone(g) {
+    const o = g && typeof g === 'object' ? g : {};
+    const ids = Object.create(null); const now = Date.now(); const old = now - GONE_MS; const soon = now + 86400000;   // sans prototype : un identifiant « constructor » n'y figure pas
+    // Date de plus d'un jour dans le futur ignorée : elle gagnerait toutes les fusions.
+    const ok = (v) => fin(v) && v > old && v <= soon;
+    const keep = o.ids && typeof o.ids === 'object' && !Array.isArray(o.ids) ? Object.entries(o.ids).filter(([k, v]) => k.length <= 64 && ok(v)) : [];
+    if (keep.length > GONE_MAX) keep.sort((a, b) => b[1] - a[1]).length = GONE_MAX;
+    for (const [k, v] of keep) ids[k] = v;
+    return { ids, wipe: fin(o.wipe) && o.wipe > 0 && o.wipe <= soon ? o.wipe : 0 };
+  }
+  S.gone = cleanGone(null);
+  // Identifiants des séries au dernier enregistrement : saveUser en déduit les séries retirées (tous les chemins).
+  let savedIds = new Set();
+  function noteGone() {
+    // Datée comme l'enregistrement : une suppression envoyée au NAS n'est jamais plus récente que NAS.base.
+    const cur = new Set(S.entries.map((e) => e.id)); const now = S.savedAt;
+    for (const id of savedIds) if (!cur.has(id) && !S.gone.ids[id]) S.gone.ids[id] = now;
+    const back = [];
+    for (const id of cur) if (S.gone.ids[id]) { delete S.gone.ids[id]; back.push(id); }   // une série revenue (Annuler, import) n'est plus supprimée
+    savedIds = cur;
+    // Retours pas encore envoyés au NAS : la fusion sait que ce téléphone a annulé ces suppressions.
+    // Même déconnecté (contrat 4) ; sans compte connu, rien à retenir : une connexion à un compte repart de zéro.
+    if (back.length && NAS.uid) { NAS.back = Object.assign({}, NAS.back); back.forEach((id) => { NAS.back[id] = 1; }); saveNas(); }
+  }
+  /* « Tout supprimer » : séries, noms et notes de séances ; favoris, notes d'exercices et séances types restent. */
+  function wipeHistory() {
+    S.entries = []; S.sessions = {}; S.days = {}; S.gone.wipe = Date.now();
+    return saveUser();
+  }
 
   /* Tout ce que l'utilisateur a rempli : séries, favoris, séances, notes, séances types, dossiers,
      programmations et réglages. C'est aussi le contenu de l'export complet et de la synchronisation. */
   const userData = () => ({ entries: S.entries, favs: [...S.favs], sessions: S.sessions, days: S.days, notes: S.notes,
-    plans: S.plans, folders: S.folders, schedules: S.schedules, settings: S.settings });
+    plans: S.plans, folders: S.folders, schedules: S.schedules, settings: S.settings, gone: S.gone });
   async function saveUser(opts) {
     S.savedAt = (opts && opts.at) || Date.now();
+    noteGone();
     const payload = Object.assign({ v: DATA_V, savedAt: S.savedAt }, userData());
     try { localStorage.setItem(BACKUP_KEY, JSON.stringify(payload)); } catch (e) { /* ignoré */ }
     try { await kvSet('user', payload); } catch (e) { console.warn('IndexedDB indisponible', e); }
@@ -623,6 +665,8 @@
     S.folders = cleanFolders(p.folders);
     S.schedules = cleanSchedules(p.schedules);
     S.settings = cleanSettings(p.settings);
+    S.gone = cleanGone(p.gone);
+    savedIds = new Set(S.entries.map((e) => e.id));
     S.savedAt = fin(p.savedAt) ? p.savedAt : 0;
   }
   async function dropOldCache() {
@@ -2904,7 +2948,7 @@
       if (!S.entries.length && !nSess) { toast(T('Il n’y a rien à supprimer.')); return; }
       const ok = await confirmDialog({ title: T('Êtes-vous sûr de vouloir faire ça ?'), text: T('Toutes les séries (') + S.entries.length + T('), les noms et notes de séances seront supprimés. Tes favoris, tes notes d’exercices et tes séances types sont conservés.'), yes: T('Oui'), no: T('Non') });
       if (!ok) return;
-      S.entries = []; S.sessions = {}; S.days = {}; await saveUser(); render(); toast(T('Historique supprimé'));
+      await wipeHistory(); render(); toast(T('Historique supprimé'));
     }
     fileIn.addEventListener('change', async () => {
       const f = fileIn.files && fileIn.files[0]; fileIn.value = '';
@@ -2972,10 +3016,24 @@
       paint();
     });
   }
-  /* Ajoute le contenu d'un fichier WorkLog. parts : ce qu'on prend du fichier ('favs', 'plans') ; absent = tout. */
-  function mergeData(d, parts) {
+  /* Ajoute le contenu d'un fichier WorkLog. parts : ce qu'on prend du fichier ('favs', 'plans') ; absent = tout.
+     sync : fusion avec le NAS, la suppression gagne (champ gone) ; l'import d'un fichier ne le passe pas et reprend tout. */
+  function mergeData(d, parts, sync) {
     const want = (k) => !parts || parts.includes(k);
     const res = { added: 0, dupes: 0, invalid: 0, favs: 0, plans: 0, plansDup: 0 };
+    // Avant tout ajout : sinon saveUser croirait les séries supprimées revenues.
+    const rg = sync ? cleanGone(d.gone) : null;
+    if (sync) {
+      // Contrat 3 : une suppression d'avant le dernier échange présente d'un seul côté a été annulée de l'autre côté.
+      // Côté NAS seul : seulement si ce téléphone l'a annulée (NAS.back), sinon c'est une suppression faite hors ligne ailleurs.
+      const lg = S.gone.ids; const ids = Object.create(null); const base = NAS.base || 0; const back = NAS.back || {};
+      for (const id of new Set([...Object.keys(lg), ...Object.keys(rg.ids)])) {
+        const l = lg[id] || 0; const r = rg.ids[id] || 0;
+        if ((l && r) || Math.max(l, r) > base || (!l && !Object.hasOwn(back, id))) ids[id] = Math.max(l, r);
+      }
+      S.gone.ids = ids;
+      S.entries = S.entries.filter((e) => !S.gone.ids[e.id]);
+    }
     if (want('entries') && Array.isArray(d.entries)) {
       // Chaque série a son identifiant : une série déjà présente n'est pas ajoutée deux fois
       // (deux séries identiques faites à la même minute restent bien deux séries).
@@ -2983,6 +3041,7 @@
       for (const raw of d.entries) {
         if (!validEntry(raw)) { res.invalid++; continue; }
         if (ids.has(raw.id)) { res.dupes++; continue; }
+        if (sync && S.gone.ids[raw.id]) continue;
         const e = normEntry(raw);
         S.entries.push(e); ids.add(e.id); res.added++;
       }
@@ -2993,9 +3052,13 @@
     }
     if (want('all')) {
       // Noms de séances, notes, journées : on ajoute ceux qui manquent, sans écraser ceux déjà présents.
-      for (const [k, v] of Object.entries(cleanSessions(d.sessions))) if (!S.sessions[k]) S.sessions[k] = v;
+      // Synchro : le côté au « Tout supprimer » le plus récent garde seul ses noms de séances et journées.
+      const lw = S.gone.wipe; const rw = sync ? rg.wipe : lw;
+      if (rw > lw) { S.sessions = {}; S.days = {}; S.gone.wipe = rw; }
+      const take = rw >= lw;
+      if (take) for (const [k, v] of Object.entries(cleanSessions(d.sessions))) if (!S.sessions[k]) S.sessions[k] = v;
       for (const [k, v] of Object.entries(cleanNotes(d.notes))) if (!S.notes[k]) S.notes[k] = v;
-      for (const [k, v] of Object.entries(cleanDays(d.days))) if (!S.days[k]) S.days[k] = v;
+      if (take) for (const [k, v] of Object.entries(cleanDays(d.days))) if (!S.days[k]) S.days[k] = v;
     }
     if (want('plans')) {
       const sigOf = (p) => planSig(Object.assign({}, p, { folder: '' }));
@@ -3406,7 +3469,7 @@
     wrap.append(h('header', { class: 'bar' }, backBtn(), h('span', { class: 'kicker', text: key === todayKey() ? T('Aujourd’hui') : cap(fDayShort.format(keyDate(key))) }), closeBtn()));
     const body = h('div');
     wrap.append(body);
-    const refresh = () => { const y = window.scrollY; body.textContent = ''; body.append(dayDetail(key, refresh, (k) => { if (k === key) refresh(); else replaceNow('session', k); }, { timeline: true })); window.scrollTo(0, y); };
+    const refresh = () => { const y = window.scrollY; body.textContent = ''; body.append(dayDetail(key, refresh, (k) => { if (k === key) refresh(); else replaceNow('session', k); })); window.scrollTo(0, y); };
     refresh();
     // 0.8.5 : à l'ouverture (et au retour d'une fiche), la carte de l'exercice en cours est entière à l'écran,
     // « Valider la série » compris : on défile juste ce qu'il faut. Après une validation sur place, on ne bouge pas.
@@ -3425,9 +3488,8 @@
     if (root) root.addEventListener('animationend', (e) => { if (e.target === root) showNow(); }, { once: true });
     return wrap;
   }
-  function dayDetail(key, refresh, select, opts) {
-    const tl = !!(opts && opts.timeline);   // 0.8.0 : page « séance » en parcours
-    const body = h('section', { class: 'daydetail' + (tl ? ' tlmode' : ''), 'aria-label': T('Détail du {0}', dayLabel(keyDate(key))) });
+  function dayDetail(key, refresh, select) {
+    const body = h('section', { class: 'daydetail tlmode', 'aria-label': T('Détail du {0}', dayLabel(keyDate(key))) });
     const isToday = key === todayKey();
     const render = refresh;
 
@@ -3437,17 +3499,15 @@
       const order = dayOrder(key);
       const meta = S.days[key];
       const groups = dayGroups(key);
-      if (tl) {
-        const s0 = S.sessions[key];
-        const top = groups.filter((g) => !g.loose);   // 0.8.3 : plusieurs séances : le titre est celle du haut
-        const doneIds = new Set(entries.map((e) => e.exerciseId));
-        const k = order.filter((id) => doneIds.has(id)).length;
-        body.append(h('div', { class: 'sess-head' },
-          h('div', { class: 'sess-top' }, h('span', { class: 'kicker acc', text: isToday ? T('Séance du jour') : dayLabel(keyDate(key)) }), dayMenu()),
-          h('h1', { class: 'sess-title', text: top.length > 1 ? top[0].title : s0 ? sessionTitle(s0) : isToday ? T('Aujourd’hui') : dayLabel(keyDate(key)) }),
-          order.length ? h('div', { class: 'sess-prog' }, h('strong', { text: T('{0} / {1} exercices', k, order.length) }),
-            h('div', { class: 'pbar', 'aria-hidden': 'true' }, h('div', { style: { width: Math.round(100 * k / order.length) + '%' } }))) : null));
-      } else body.append(h('h2', { class: 'dd-title', text: dayLabel(keyDate(key)) + (isToday ? T(' · aujourd’hui') : '') }));
+      const s0 = S.sessions[key];
+      const top = groups.filter((g) => !g.loose);   // 0.8.3 : plusieurs séances : le titre est celle du haut
+      const doneIds = new Set(entries.map((e) => e.exerciseId));
+      const k = order.filter((id) => doneIds.has(id)).length;
+      body.append(h('div', { class: 'sess-head' },
+        h('div', { class: 'sess-top' }, h('span', { class: 'kicker acc', text: isToday ? T('Séance du jour') : dayLabel(keyDate(key)) }), dayMenu()),
+        h('h1', { class: 'sess-title', text: top.length > 1 ? top[0].title : s0 ? sessionTitle(s0) : isToday ? T('Aujourd’hui') : dayLabel(keyDate(key)) }),
+        order.length ? h('div', { class: 'sess-prog' }, h('strong', { text: T('{0} / {1} exercices', k, order.length) }),
+          h('div', { class: 'pbar', 'aria-hidden': 'true' }, h('div', { style: { width: Math.round(100 * k / order.length) + '%' } }))) : null));
       const seances = groups.filter((g) => !g.loose);
       const qs = S.qvSaved; S.qvSaved = null;
       if (seances.length > 1) {
@@ -3477,10 +3537,10 @@
       if (!order.length) {
         body.append(h('p', { class: 'empty-note pad', text: isToday ? T('Rien de prévu aujourd’hui. Ajoute des exercices ou lance une de tes séances types.') : T('Aucun exercice ce jour-là.') }));
       } else {
-        const cur = tl ? currentTodo(key) : null;
+        const cur = currentTodo(key);
         const many = groups.length > 1;
         groups.forEach((g, gi) => {
-        const list = h('div', { class: 'dlist' + (tl ? ' tl2' : '') });
+        const list = h('div', { class: 'dlist tl2' });
         let num = 0;
         for (const id of g.ids) {
           num++;
@@ -3496,9 +3556,9 @@
             h('button', { type: 'button', class: 'open', onclick: () => go('exercise', { id, day: key }) }, thumb(ex, { zoom: true }),
               h('div', { class: 'txt' }, h('div', { class: 'nm', text: dn(ex) }), h('div', { class: 'st' + (sets.length ? '' : ' todo'), text: status }))),
             h('span', { class: 'chev' }, icon('right')));
-          const node = tl ? h('span', { class: 'node ' + state, 'aria-hidden': 'true' }, state === 'done' ? icon('check') : String(num)) : null;
-          const qv = tl && state === 'now' && isToday ? plannedNext(key, id) : null;
-          const nowFoot = tl && state === 'now' ? h('div', { class: 'now-foot' },
+          const node = h('span', { class: 'node ' + state, 'aria-hidden': 'true' }, state === 'done' ? icon('check') : String(num));
+          const qv = state === 'now' && isToday ? plannedNext(key, id) : null;
+          const nowFoot = state === 'now' ? h('div', { class: 'now-foot' },
             planAll && planAll.length ? h('div', { class: 'sdots', 'aria-label': T('{0} séries faites sur {1}', sets.length, planAll.length) },
               planAll.map((p, i) => h('i', { class: i < sets.length ? 'on' : '' })), h('span', { text: T('{0} / {1} séries', sets.length, planAll.length) })) : null,
             qv ? h('button', { type: 'button', class: 'btn acc wide big next qv', onclick: onceClick(() => quickValidate(key, id, render)) }, icon('check'),
@@ -3506,15 +3566,15 @@
               : h('button', { type: 'button', class: 'btn acc wide', onclick: () => go('exercise', { id, day: key }) }, icon('play'), sets.length ? T('Continuer') : T('C’est parti'))) : null;
           const qline = qs && qs.ex === id && S.entries.some((x) => x.id === qs.id) ? h('div', { class: 'saved-line', role: 'status' }, icon('check'), h('span', { text: qs.text }),
             h('button', { type: 'button', class: 'undo', text: T('Annuler'), onclick: () => { S.entries = S.entries.filter((x) => x.id !== qs.id); saveUser(); render(); } })) : null;
-          list.append(h('div', { class: 'sitem' + (tl ? ' st-' + state : ''), 'data-id': id }, node,
-            h('article', { class: 'dcard' + (sets.length ? '' : ' todo') + (tl && state === 'now' ? ' now' : '') },
+          list.append(h('div', { class: 'sitem st-' + state, 'data-id': id }, node,
+            h('article', { class: 'dcard' + (sets.length ? '' : ' todo') + (state === 'now' ? ' now' : '') },
               swipeable(head, () => removeFromDay(id), T('Retirer ') + dn(ex) + T(' de la séance')),
               sets.map((e) => swipeable(h('button', { type: 'button', class: 'line-set', 'aria-label': T('Modifier la série ') + entryText(e), onclick: () => editEntry(e, render) },
                 h('span', { class: 'tm', text: fTime.format(e.ts) }), h('b', { text: entryText(e) }), e.c === 1 ? null : h('span', { class: 'tot', text: fmtNum(e.w * e.r) })),
                 () => deleteEntry(e, render), T('Supprimer la série'))),
               planned && !same ? h('div', { class: 'sets planned' }, planned.map((p) => h('span', { class: 'set', text: plannedText(p) }))) : null, qline, nowFoot)));
         }
-        sortable(list, (ids) => { const d = dayMeta(key, true); d.order = groups.flatMap((x) => (x === g ? ids : x.ids)); saveUser(); if (tl) render(); });
+        sortable(list, (ids) => { const d = dayMeta(key, true); d.order = groups.flatMap((x) => (x === g ? ids : x.ids)); saveUser(); render(); });
         if (many) {
           const gc = GROUPS.get(g.main);
           const k3 = g.ids.filter((id) => entries.some((e) => e.exerciseId === id)).length;
@@ -4312,14 +4372,17 @@
     url = url.trim().replace(/\/+$/, '');
     if (!/^https:\/\/[^\s/]+/i.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(url)) throw Object.assign(new Error('url'), { code: 'url' });
     S.settings.nas = { url, email: email.trim() };
-    NAS = { auto: NAS.auto !== false };
+    delete NAS.token;   // la demande de connexion part sans l'ancien jeton ; uid, base et back restent si elle échoue
     const r = await nasFetch('/api/collections/users/auth-with-password', { method: 'POST', body: JSON.stringify({ identity: email.trim(), password: pw }) });
-    NAS.token = r && r.token; NAS.uid = r && r.record && r.record.id; NAS.at = Date.now();
-    if (!NAS.token || !NAS.uid) throw Object.assign(new Error('http'), { code: 401 });
+    const token = r && r.token; const uid = r && r.record && r.record.id;
+    if (!token || !uid) throw Object.assign(new Error('http'), { code: 401 });
+    // Contrat 4 : même compte, on garde l'état commun (base, back) ; un autre compte repart de zéro.
+    if (uid !== NAS.uid) NAS = { auto: NAS.auto !== false };
+    Object.assign(NAS, { token, uid, at: Date.now() });
     saveNas();
     await saveUser({ quiet: true });
   }
-  function nasLogout() { NAS = { auto: NAS.auto !== false }; saveNas(); }
+  function nasLogout() { delete NAS.token; NAS.err = ''; saveNas(); }   // contrat 4 : uid, base et back gardés pour une reconnexion au même compte
   /* Le jeton est renouvelé quand l'app s'ouvre (il reste valable tant que tu ouvres l'app régulièrement). */
   async function nasRefresh() {
     if (Date.now() - (NAS.at || 0) < 86400000) return;
@@ -4331,11 +4394,14 @@
     return r && Array.isArray(r.items) && r.items[0] ? r.items[0] : null;
   }
   async function nasPush(rec) {
-    const data = Object.assign({ app: 'WorkLog', version: DATA_V, kind: 'all', savedAt: S.savedAt }, userData());
-    const body = JSON.stringify({ user: NAS.uid, savedAt: S.savedAt, data });
+    const at = S.savedAt;   // date des données envoyées : une série validée pendant l'envoi partira la fois suivante
+    const data = Object.assign({ app: 'WorkLog', version: DATA_V, kind: 'all', savedAt: at }, userData());
+    const body = JSON.stringify({ user: NAS.uid, savedAt: at, data });
+    const sent = Object.keys(NAS.back || {});   // retours compris dans cet envoi
     if (rec) await nasFetch('/api/collections/worklog/records/' + rec.id, { method: 'PATCH', body });
     else await nasFetch('/api/collections/worklog/records', { method: 'POST', body });
-    NAS.base = S.savedAt;
+    NAS.base = at;
+    if (NAS.back) sent.forEach((k) => { delete NAS.back[k]; });
   }
   function applyRemote(d) {
     S.entries = (Array.isArray(d.entries) ? d.entries : []).filter(validEntry).map(normEntry);
@@ -4343,6 +4409,7 @@
     S.sessions = cleanSessions(d.sessions); S.days = cleanDays(d.days); S.notes = cleanNotes(d.notes);
     S.plans = cleanPlans(d.plans); S.folders = cleanFolders(d.folders); S.schedules = cleanSchedules(d.schedules);
     S.settings.bw = cleanSettings(d.settings).bw;   // l'adresse du NAS reste celle de ce téléphone
+    S.gone = cleanGone(d.gone); savedIds = new Set(S.entries.map((e) => e.id)); delete NAS.back;
   }
   const remoteAt = (rec) => (rec && fin(rec.savedAt) && rec.savedAt ? rec.savedAt : rec && rec.data && fin(rec.data.savedAt) ? rec.data.savedAt : 0);
   let nasBusy = null; let nasTimer = null; let nasQuiet = false;
@@ -4370,7 +4437,7 @@
           nasQuiet = true;
           try {
             if (localChanged) {   // modifié ici et ailleurs : on fusionne puis on renvoie le tout
-              mergeData(rec.data || {});
+              mergeData(rec.data || {}, null, true);
               await saveUser({ quiet: true });
               await nasPush(rec);
             } else {   // modifié seulement ailleurs : on reprend les données du NAS
@@ -4526,7 +4593,7 @@
       nasBox.textContent = '';
       const guide = h('a', { class: 'textbtn guide', href: 'docs/synchronisation-nas.html', target: '_blank', rel: 'noopener' }, T('Guide d’installation (Synology + PocketBase)'));
       if (!nasOn()) {
-        const url = h('input', { class: 'field left', type: 'url', id: 'nas-url', placeholder: 'https://worklog.exemple.synology.me', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' });
+        const url = h('input', { class: 'field left', type: 'url', id: 'nas-url', placeholder: 'https://mon-nas.example', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' });
         const mail = h('input', { class: 'field left', type: 'email', id: 'nas-mail', placeholder: T('e-mail du compte PocketBase'), autocomplete: 'username', autocapitalize: 'none' });
         const pw = h('input', { class: 'field left', type: 'password', id: 'nas-pw', autocomplete: 'current-password' });
         url.value = S.settings.nas.url || ''; mail.value = S.settings.nas.email || '';
@@ -4610,7 +4677,7 @@
     S.stack = [{ view: 'home', arg: null, ui: null }];
     history.replaceState({ i: 0, view: 'home', arg: null }, '');
     render(S.stack[0]);
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register(TT ? TT.createScriptURL('sw.js') : 'sw.js').catch(() => {});
     if (nasOn() && NAS.auto !== false) nasSync();
     diagBoot();
     // Écran « Tourne ton téléphone », affiché seulement en paysage (l'app est faite pour le portrait).

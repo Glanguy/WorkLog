@@ -1,5 +1,22 @@
 # WorkLog : historique des versions
 
+## 0.8.6
+**Synchro avec le NAS plus sûre**
+- Une série validée pendant un envoi vers le NAS n’est plus perdue : elle part au NAS à la synchro suivante.
+- Une série supprimée ne revient plus après une synchro, « Tout supprimer » compris.
+- Importer une sauvegarde restaure toujours toutes ses séries, même si l’app était déconnectée du NAS.
+
+**Chargement et sécurité**
+- L’app se charge un peu plus vite : les chiffres s’affichent plus tôt.
+- Les moteurs de recherche ont maintenant une description de l’app.
+- La page est mieux protégée contre l’ajout de code qui n’est pas prévu.
+
+**Important**
+- Mettez à jour tous les appareils synchronisés avec le NAS en même temps. Un appareil resté en 0.8.5 peut faire revenir des séries supprimées.
+
+**Nettoyage interne**
+- Du code inutile a été retiré. Aucun changement visible.
+
 ## 0.8.5
 **Page « Aujourd’hui » plus directe**
 - La page s’ouvre sur l’exercice en cours : sa carte est entière à l’écran, « Valider la série » compris. Même chose en revenant d’une fiche exercice.
