@@ -59,9 +59,13 @@
 
   /* Mains derrière la tête (doigts sur l'arrière du crâne, coudes ouverts) : repère du thorax. */
   const HBH = (s, o) => Object.assign({ atb: [s * 0.12, 0.40, -0.09], hand: { db: [-s * 0.55, 0.25, -0.8], nb: [-s * 0.75, 0, 0.6] }, pb: [s, 0.3, -0.2] }, o);
+  /* Chaise contre un mur (0.8.7) : pieds fixes, une cuisse en avant du mur (tibia vertical en bas), genou dans l'axe du pied ; bras le long du corps. */
+  const WSF = (s) => flatF(s * 0.10, 0.43, { toe: [s * 0.15, 0, 1], p: [s * 0.04, 0, 1] });
+  const WSA = (s) => ({ db: [s * 0.13, -1, 0.04], eb: [s * 0.08, -1, 0.14] });
 
   /* ---------- matériel ---------- */
   const PAD = [0.27, 0.26, 0.30], FRAME = [0.80, 0.80, 0.83], BAR = [0.56, 0.56, 0.62], PLATE = [0.22, 0.22, 0.25], CABLE = [0.14, 0.14, 0.16], BALL = [0.88, 0.88, 0.92], BAND = [0.25, 0.64, 0.56], KB = [0.24, 0.24, 0.27];
+  const WALL = [0.40, 0.40, 0.44];
   const fn = (f, o) => Object.assign({ type: 'fn', f }, o || {});
   /* Matériel en maillage (models/mat/<m>.bin, modèles 3D d'auteurs crédités dans CREDITS.txt) : c = origine, x/y/z = axes, s = échelle. */
   const MESH = (m, c, o) => Object.assign({ k: 'mesh', m, c }, o);
@@ -326,6 +330,15 @@
           aL: grip([0.20, 0.34, 0.24], [0, -1, 0], [0, 0, -1], { p: [0.3, 0, -1] }), aR: grip([-0.20, 0.34, 0.24], [0, -1, 0], [0, 0, -1], { p: [-0.3, 0, -1] }) },
       },
       seq: [['a', 0.5, 1.5], ['b', 0.3, 1.4]] },
+
+    { id: 'wl27', st: false, name: 'Chaise contre un mur', en: 'Wall sit', leaf: 'quadriceps', p: 'quadriceps', s: ['glutes'], mus: mus(m2('quad', 1), m2('glute', 2)), cam: { yaw: 35, pitch: 8 },
+      /* Mur : boîte dont la face avant touche le dos (sacrum et omoplates, z = -0,162 m au repos du bassin). */
+      props: [fn(() => [box([0, 0.95, -0.206], [1.6, 1.9, 0.10], WALL, { name: 'mur' })], { nofit: true })],
+      poses: {
+        a: { pelvis: [0, 0.795, 0], lL: WSF(1), lR: WSF(-1), aL: WSA(1), aR: WSA(-1) },
+        b: { pelvis: [0, 0.505, 0], lL: WSF(1), lR: WSF(-1), aL: WSA(1), aR: WSA(-1) },
+      },
+      seq: [['a', 0.6, 1.6], ['b', 2.4, 1.6]] },
     /* ======================= PECTORAUX ======================= */
     { id: 'e0025', lib: true, name: 'Développé couché à la barre', en: 'Barbell bench press', mus: mus(m2('pec', 1), m2('triceps', 2), m2('delt', 2)), cam: { yaw: 55, pitch: 22 },
       props: [barbell(), fn(() => [...bench(-0.75, 0.25, 0.44), hid(cyl([0.55, 0, -0.62], [0.55, 1.25, -0.62], 0.03, FRAME)), hid(cyl([-0.55, 0, -0.62], [-0.55, 1.25, -0.62], 0.03, FRAME)), MESH('banc_couche', [0, 0, -0.13], { part: 'montants', s: [1.72, 1.74, 1] })])],

@@ -2,9 +2,9 @@
 (() => {
   /* =====================================================================
      WorkLog V5 : suivi d'exercices et de charges, 100 % local sur le téléphone.
-     V5 : détail du jour sous le calendrier, séances types validées (brouillon), dossiers,
+     V5 : détail du jour sous le calendrier, séances validées (brouillon), dossiers,
      vignettes animées, glisser au doigt, bandeau qui réapparaît, transitions de page.
-     V4 : séances types en dossiers, séance du jour (ordre, duplication), notes,
+     V4 : séances en dossiers, séance du jour (ordre, duplication), notes,
      calcul du poids, modification/suppression des séries, cardio, fichier d'activité.
      Exercices : liste fusionnée intégrée à l'app (data-v3.json), noms en anglais.
        - ExerciseDB (données MIT, images et animations © Gym visual, 180 px) en priorité ;
@@ -14,7 +14,7 @@
   const BACKUP_KEY = 'worklog.backup.v1';
   const ARCHIVE_KEY = 'worklog.archive.v1';
   const DATA_V = 2;
-  const APP_VERSION = '0.8.6';
+  const APP_VERSION = '0.8.7';
   const SYNC_KEY = 'worklog.sync.v1';   // connexion au NAS : jeton et suivi, gardés sur ce téléphone uniquement
   const LANG_KEY = 'worklog.lang';
   const NS = 'http://www.w3.org/2000/svg';
@@ -97,8 +97,10 @@
     const b = ev.currentTarget;
     if (!b || b.disabled || Date.now() - lastSave < 600) return;
     b.disabled = true;
-    try { await fn(ev); } finally { lastSave = Date.now(); b.disabled = false; }
+    try { await fn(ev); } finally { lastSave = Math.max(lastSave, Date.now()); b.disabled = false; }
   };
+  /* 0.8.7 (P12) : rien n'est enregistré pendant le passage d'un exercice lié au suivant (+ les 600 ms habituels). */
+  const holdSaves = (ms) => { lastSave = Math.max(lastSave, Date.now() + ms); };
   function sv(tag, attrs, ...kids) {
     const el = document.createElementNS(NS, tag);
     for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, v);
@@ -123,6 +125,8 @@
     copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 5.5H7A1.5 1.5 0 0 0 5.5 7v8.5"/>',
     grip: '<path d="M6 9h12M6 15h12"/>',
     play: '<path d="M8 5.5v13l10.5-6.5z"/>',
+    skip: '<path d="M5 5l9 7-9 7z"/><path d="M18 5v14"/>',
+    link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
     dots: '<circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/>',
     folderplus: '<path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5V17A1.5 1.5 0 0 1 19 18.5H5A1.5 1.5 0 0 1 3.5 17zM12 11v5M9.5 13.5h5"/>',
     folder: '<path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5V17A1.5 1.5 0 0 1 19 18.5H5A1.5 1.5 0 0 1 3.5 17z"/>',
@@ -219,14 +223,14 @@
     sessions: {},        // 'AAAA-MM-JJ' -> { name, main, sec: [] }
     days: {},            // 'AAAA-MM-JJ' -> { order: [id], plan: { id: [{ w, r }] }, note }
     notes: {},           // id d'exercice -> note libre
-    plans: [],           // séances types : { id, name, folder, main, sec, items: [{ ex, sets: [{ w, r }] }], created, last }
-    folders: [],         // noms des dossiers de séances types
+    plans: [],           // séances : { id, name, folder, main, sec, items: [{ ex, sets: [{ w, r }] }], created, last }
+    folders: [],         // noms des dossiers de séances
     schedules: [],       // programmations répétées : { id, plan, start, every (semaines), days [0 = lundi … 6], until, made: [dates déjà ajoutées] }
     settings: { bw: '', pct: 70, steps: {}, diag: false, nas: { url: '', email: '' } },   // réglages : poids du corps (kg), crans des roues, adresse du NAS
     savedAt: 0,          // date de la dernière modification des données
     guard: null,         // saisie non validée sur la page en cours : { dirty(), save() }
     draft: null,         // saisie à remettre après « Annuler » : { id, rows }
-    planDraft: null,     // séance type en cours de création/modification : { p, isNew, base }
+    planDraft: null,     // séance en cours de création/modification : { p, isNew, base }
     navAnim: null,       // animation de la prochaine page : 'back' (flèche) ou 'close' (croix)
     cal: null,
     alias: {},
@@ -535,6 +539,18 @@
     : x && x.bw ? { w: signedOrBlank(x.w), r: numOrBlank(x.r), bw: 1 } : { w: numOrBlank(x && x.w), r: numOrBlank(x && x.r) });
   const keepSet = (x) => x.w !== '' || x.r !== '' || x.dur !== undefined || !!x.bw;
   const cleanSets = (a) => (Array.isArray(a) ? a.slice(0, 30).map(cleanSet) : []);
+  /* Contrat 5 : liaisons de 2 ou 3 exercices de ids (items d'une séance, order d'une journée), rangés dans l'ordre de ids.
+     Un exercice n'appartient qu'à une liaison : déjà pris par une liaison gardée, il est retiré des suivantes. */
+  function cleanLinks(a, ids) {
+    const out = []; const taken = new Set();
+    for (const l of Array.isArray(a) ? a : []) {
+      if (!Array.isArray(l)) continue;
+      const m = ids.filter((id) => l.includes(id) && !taken.has(id));
+      if (m.length < 2 || m.length > 3) continue;
+      m.forEach((id) => taken.add(id)); out.push(m);
+    }
+    return out;
+  }
   function cleanPlans(arr) {
     const out = []; const seen = new Set();
     for (const p of Array.isArray(arr) ? arr : []) {
@@ -546,6 +562,8 @@
       out.push({ id: p.id, name: str(p.name, 60), folder: str(p.folder, 40).trim(), main: GROUPS.has(p.main) ? p.main : '',
         sec: (Array.isArray(p.sec) ? p.sec : []).filter((x) => GROUPS.has(x) && x !== p.main), items,
         created: fin(p.created) ? p.created : Date.now(), last: /^\d{4}-\d{2}-\d{2}$/.test(p.last || '') ? p.last : null });
+      const links = cleanLinks(p.links, items.map((it) => it.ex));
+      if (links.length) out[out.length - 1].links = links;
     }
     return out;
   }
@@ -562,8 +580,13 @@
         if (d.hidden === true) out[k].hidden = true;
         const src = (Array.isArray(d.src) ? d.src : []).filter((x) => typeof x === 'string');
         if (src.length) out[k].src = [...new Set(src)];
-        // 0.8.2 : la séance qui a donné son nom à la journée (id de séance type, ou « copy » pour une séance recopiée).
+        // 0.8.2 : la séance qui a donné son nom à la journée (id de séance, ou « copy » pour une séance recopiée).
         if (typeof d.own === 'string' && d.own.length < 80) out[k].own = d.own;
+        // Contrat 5 : exercices liés et exercices passés, seulement parmi ceux de order ; vides, non écrits.
+        const links = cleanLinks(d.links, order);
+        if (links.length) out[k].links = links;
+        const skip = Array.isArray(d.skip) ? order.filter((id) => d.skip.includes(id)) : [];
+        if (skip.length) out[k].skip = skip;
       }
     }
     return out;
@@ -579,6 +602,13 @@
     for (const x of Array.isArray(arr) ? arr : []) {
       if (!x || typeof x.id !== 'string' || seen.has(x.id) || typeof x.plan !== 'string' || !isKey(x.start)) continue;
       seen.add(x.id);
+      // Contrat 5 : tous les N jours (d), semaines (w) ou mois (m) ; N hors bornes : programmation écartée, jamais « tous les jours ».
+      const max = ['d', 'w', 'm'].includes(x.unit) ? { d: 60, w: 26, m: 12 }[x.unit] : 0;
+      if (max) {
+        if (Number.isInteger(x.every) && x.every >= 1 && x.every <= max) out.push({ id: x.id, plan: x.plan, start: x.start, every: x.every, days: [],
+          until: isKey(x.until) ? x.until : '', made: (Array.isArray(x.made) ? x.made : []).filter(isKey), unit: x.unit });
+        continue;
+      }
       const every = [1, 2, 3, 4].includes(x.every) ? x.every : 1;
       const days = [...new Set((Array.isArray(x.days) ? x.days : []).filter((d) => Number.isInteger(d) && d >= 0 && d < 7))].sort();
       if (!days.length) continue;
@@ -627,13 +657,13 @@
     // Même déconnecté (contrat 4) ; sans compte connu, rien à retenir : une connexion à un compte repart de zéro.
     if (back.length && NAS.uid) { NAS.back = Object.assign({}, NAS.back); back.forEach((id) => { NAS.back[id] = 1; }); saveNas(); }
   }
-  /* « Tout supprimer » : séries, noms et notes de séances ; favoris, notes d'exercices et séances types restent. */
+  /* « Tout supprimer » : séries, noms et notes de séances ; favoris, notes d'exercices et séances restent. */
   function wipeHistory() {
     S.entries = []; S.sessions = {}; S.days = {}; S.gone.wipe = Date.now();
     return saveUser();
   }
 
-  /* Tout ce que l'utilisateur a rempli : séries, favoris, séances, notes, séances types, dossiers,
+  /* Tout ce que l'utilisateur a rempli : séries, favoris, noms de journées, notes, séances, dossiers,
      programmations et réglages. C'est aussi le contenu de l'export complet et de la synchronisation. */
   const userData = () => ({ entries: S.entries, favs: [...S.favs], sessions: S.sessions, days: S.days, notes: S.notes,
     plans: S.plans, folders: S.folders, schedules: S.schedules, settings: S.settings, gone: S.gone });
@@ -697,7 +727,7 @@
       own.forEach((o) => o.dup.forEach((d) => dups.set(d, o.id)));
       if (dups.size) { S.exercises = S.exercises.filter((e) => !dups.has(e.id)); S.alias = Object.assign({}, S.alias); dups.forEach((to, from) => { S.alias[from] = to; }); }
       // Exercices maison : nom anglais (en) et nom français (name dans exercices-3d.js).
-      own.forEach((o) => S.exercises.push({ id: o.id, name: o.en || o.name, fr: o.name, src: 2, st: true, leaf: o.leaf, top: topOf(o.leaf), p: o.p, s: o.s, media: null,
+      own.forEach((o) => S.exercises.push({ id: o.id, name: o.en || o.name, fr: o.name, src: 2, st: o.st !== false, leaf: o.leaf, top: topOf(o.leaf), p: o.p, s: o.s, media: null,
         key: skey(o.en || o.name), fkey: skey(o.name), side: o.side }));
       S.loadError = false;
     } catch (e) {
@@ -1260,7 +1290,7 @@
      La flèche retour et le balayage depuis le bord gauche utilisent l'historique du
      navigateur : on revient sur la page précédente telle qu'on l'avait laissée. */
   const app = () => document.getElementById('app');
-  const VIEWS = () => ({ home: viewHome, library: viewLibrary, exercise: viewExercise, history: viewHistory, calendar: viewCalendar, session: viewSession, seances: viewSeances, plan: viewPlan, settings: viewSettings, exhistory: viewExHistory });
+  const VIEWS = () => ({ home: viewHome, library: viewLibrary, exercise: viewExercise, history: viewHistory, calendar: viewCalendar, session: viewSession, seances: viewSeances, prog: viewProg, plan: viewPlan, settings: viewSettings, exhistory: viewExHistory });
   /* Transitions : nouvelle page qui arrive de la droite, flèche = page qui part vers la droite,
      croix = page qui descend. Le balayage depuis le bord garde l'animation du navigateur. */
   const reduceMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -1373,7 +1403,7 @@
     history.pushState({ i: S.stack.length - 1, view, arg: entry.arg }, '');
     render(entry, anim || 'fwd');
   }
-  /* Remplace la page en cours (après validation d'une séance type). */
+  /* Remplace la page en cours (après validation d'une séance). */
   function replaceNow(view, arg, anim) {
     const entry = { view, arg: arg == null ? null : arg, ui: null };
     S.stack[S.stack.length - 1] = entry;
@@ -1411,21 +1441,135 @@
     leave(() => { if (!top || top.view === 'home') goNow(view, null, 'fade'); else { snapshot(); replaceNow(view, null, 'fade'); } });
   }
   /* Exercice à faire maintenant dans la séance du jour : le premier de la liste qui n'a pas encore
-     de série, ou dont il reste des séries prévues. */
+     de série, ou dont il reste des séries prévues. 0.8.7 : sauf les exercices passés ; s'il ne reste
+     qu'eux, le premier d'entre eux. */
   function currentTodo(key) {
     const k = key || todayKey();
     const d = S.days[k];
     if (!d || d.hidden) return null;
     const ents = dayEntries(k);
+    let skipped = null;
     for (const id of dayFlow(k)) {
-      const n = ents.filter((e) => e.exerciseId === id).length;
-      const plan = d.plan[id];
-      if (!n || (plan && n < plan.length)) return id;
+      if (!stillToDo(d, ents, id)) continue;
+      if (d.skip && d.skip.includes(id)) { if (!skipped) skipped = id; continue; }
+      // 0.8.7 (ticket 18) : exercices liés : l'exercice en cours alterne dans la liaison.
+      const l = linkOf(d.links, id);
+      return (l && linkPick(d, ents, l)) || id;
     }
-    return null;
+    return skipped;
+  }
+  /* Dans une liaison : parmi les membres non passés, présents au catalogue et pas terminés, celui qui a le moins
+     de séries faites (séries en plus comprises) ; à égalité, le premier. Un membre sans séries prévues reste dans
+     l'alternance jusqu'à « Passer ». plus : compter une série de plus pour cet exercice (« ensuite… »). */
+  function linkPick(d, ents, l, plus) {
+    const nOf = (x) => ents.filter((e) => e.exerciseId === x).length + (x === plus ? 1 : 0);
+    const act = l.filter((x) => !(d.skip && d.skip.includes(x)) && !getEx(x).missing && !(d.plan[x] && d.plan[x].length && nOf(x) >= d.plan[x].length));
+    return act.length ? act.reduce((a, b) => (nOf(b) < nOf(a) ? b : a)) : null;
+  }
+  /* Encore à faire pour la file : à faire, ou membre d'une liaison sans séries prévues, sauf s'il est passé après au moins une série. */
+  const linkNoPlan = (d, id) => !!linkOf(d.links, id) && !(d.plan[id] && d.plan[id].length) && !getEx(id).missing;
+  const startedSkip = (d, ents, id) => !!(d.skip && d.skip.includes(id)) && ents.some((e) => e.exerciseId === id);
+  const stillToDo = (d, ents, id) => leftToDo(d, ents, id) || (linkNoPlan(d, id) && !startedSkip(d, ents, id));
+  /* Pastilles A · 2 / 4, B · 1 / 4 de la carte en cours, et « ensuite : … ». */
+  function linkPills(key, id) {
+    const d = S.days[key]; const l = d && linkOf(d.links, id);
+    if (!l) return null;
+    const ents = dayEntries(key);
+    const box = h('div', { class: 'lk-pills', role: 'group', 'aria-label': T('Enchaînement') }, icon('link'));
+    l.forEach((x, i) => {
+      const n = ents.filter((e) => e.exerciseId === x).length; const p = d.plan[x];
+      box.append(h('span', { class: 'lk-pill' + (x === id ? ' on' : ''), 'aria-label': dn(getEx(x)), text: 'ABC'[i] + ' · ' + (p && p.length ? n + ' / ' + p.length : String(n)) }));
+    });
+    const nx = linkPick(d, ents, l, id);
+    if (nx && nx !== id) box.append(h('span', { class: 'lk-next', text: T('ensuite : {0}', dn(getEx(nx))) }));
+    return box;
+  }
+  /* Encore « à faire » : aucune série, ou des séries prévues pas encore faites. */
+  function leftToDo(d, ents, id) {
+    const n = ents.filter((e) => e.exerciseId === id).length;
+    const plan = d && d.plan[id];
+    return !n || !!(plan && n < plan.length);
+  }
+  /* 0.8.7 : exercices passés d'une journée (days[k].skip, contrat 5) ; jamais de tableau vide écrit. */
+  function setSkip(key, id, on) {
+    const d = S.days[key];
+    if (!d) return;
+    const sk = new Set(d.skip || []);
+    if (on) sk.add(id); else sk.delete(id);
+    if (sk.size) d.skip = d.order.filter((x) => sk.has(x)); else delete d.skip;
+  }
+  /* « Passer » a un sens : l'exercice est à faire et un autre, non passé, l'est aussi ; ou c'est un membre lié sans
+     séries prévues déjà commencé (le passer le termine, même s'il est le dernier). */
+  function canPass(key, id) {
+    const d = S.days[key];
+    if (!d || d.hidden || !d.order.includes(id)) return false;
+    const ents = dayEntries(key);
+    return stillToDo(d, ents, id) && (dayOrder(key).some((x) => x !== id && stillToDo(d, ents, x) && !(d.skip && d.skip.includes(x)))
+      || (linkNoPlan(d, id) && ents.some((e) => e.exerciseId === id)));
+  }
+  /* « Passer à l'exercice suivant » : l'exercice reste à faire ; « Annuler » le remet dans la file. */
+  function passEx(key, id, after, undone) {
+    setSkip(key, id, true); saveUser(); after();
+    toast(T('{0} passé', dn(getEx(id))), { ms: 6000, action: () => { setSkip(key, id, false); saveUser(); undone(); } });
+  }
+  /* ---------- 0.8.7 : exercices liés (contrat 5 : liaisons de 2 ou 3 exercices voisins) ---------- */
+  const linkOf = (links, id) => (links || []).find((l) => l.includes(id)) || null;
+  /* Liaisons gardées pour ces exercices, membres rangés dans leur ordre ; jamais de liaison d'un seul. */
+  const pruneLinks = (links, ids) => (links || []).map((l) => ids.filter((x) => l.includes(x))).filter((l) => l.length >= 2);
+  /* Lier a et b (voisins) : leurs liaisons se réunissent, 3 exercices au plus. null si impossible. */
+  function linkPair(links, ids, a, b) {
+    const la = linkOf(links, a) || [a]; const lb = linkOf(links, b) || [b];
+    if (la === lb || la.length + lb.length > 3) return null;
+    return (links || []).filter((l) => l !== la && l !== lb).concat([ids.filter((x) => la.includes(x) || lb.includes(x))]);
+  }
+  /* Délier entre a et b (b suit a dans la même liaison) : deux morceaux ; un morceau seul n'est plus lié. */
+  function unlinkAt(links, a, b) {
+    const l = linkOf(links, a);
+    if (!l || !l.includes(b)) return links;
+    const i = l.indexOf(b);
+    return links.filter((x) => x !== l).concat([l.slice(0, i), l.slice(i)].filter((x) => x.length >= 2));
+  }
+  /* Après un glisser : un exercice lié emmène toute sa liaison ; rien ne se pose au milieu d'une liaison. */
+  function keepBlocks(before, after, links) {
+    if (!links || !links.length) return after;
+    const moved = after.find((id) => after.filter((x) => x !== id).join() === before.filter((x) => x !== id).join());
+    if (!moved) return after;
+    const l = linkOf(links, moved);
+    if (l) {
+      const rest = after.filter((x) => !l.includes(x) || x === moved);
+      rest.splice(rest.indexOf(moved), 1, ...before.filter((x) => l.includes(x)));
+      return rest;
+    }
+    const i = after.indexOf(moved); const lp = linkOf(links, after[i - 1]);
+    if (!lp || !lp.includes(after[i + 1])) return after;
+    const rest = after.filter((x) => x !== moved);
+    rest.splice(Math.max(...lp.map((x) => rest.indexOf(x))) + 1, 0, moved);
+    return rest;
+  }
+  /* Barre entre deux exercices voisins a et b : « Lier », la chaîne (toucher : « Délier ici »), ou la limite de 3. */
+  function linkBar(links, ids, a, b, set) {
+    const la = linkOf(links, a);
+    if (la && la.includes(b)) {
+      return h('div', { class: 'lkbar on' }, h('button', { type: 'button', class: 'lk-chain', 'aria-label': T('Délier {0} et {1}', dn(getEx(a)), dn(getEx(b))),
+        onclick: () => actionSheet(T('{0} et {1}', dn(getEx(a)), dn(getEx(b))), [{ icon: 'link', label: T('Délier ici'), run: () => {
+          const old = links;
+          set(unlinkAt(links, a, b));
+          toast(T('{0} et {1} ne sont plus liés', dn(getEx(a)), dn(getEx(b))), { ms: 6000, action: () => set(old) });
+        } }]) }, icon('link')));
+    }
+    const nl = linkPair(links, ids, a, b);
+    return h('div', { class: 'lkbar' }, nl ? h('button', { type: 'button', class: 'lk-add', 'aria-label': T('Lier {0} et {1}', dn(getEx(a)), dn(getEx(b))), onclick: () => set(nl) }, icon('link'), h('span', { text: T('Lier') }))
+      : h('button', { type: 'button', class: 'lk-add', disabled: true }, h('span', { text: T('3 exercices maximum') })));
+  }
+  /* En-tête d'une liaison, posé sur son premier exercice. */
+  const linkHead = (l) => h('div', { class: 'lk-head' }, icon('link'), h('span', { text: T('Enchaînement · {0}', plural(l.length, 'exercice', 'exercices')) }));
+  /* Un exercice retiré d'une journée sort aussi de ses liaisons et des exercices passés (contrat 5). */
+  function dropFromLinks(d) {
+    if (d.skip) { d.skip = d.skip.filter((x) => d.order.includes(x)); if (!d.skip.length) delete d.skip; }
+    if (d.links) { d.links = d.links.map((l) => l.filter((x) => d.order.includes(x))).filter((l) => l.length >= 2); if (!d.links.length) delete d.links; }
   }
   /* Le « + » : l'exercice en cours de la séance du jour, sinon la bibliothèque. */
-  /* Le « + » : créer une séance type. */
+  /* Le « + » : créer une séance. */
   function plusGo() { createPlan(); }
   let navEl = null;
   function navPill() {
@@ -1433,7 +1577,7 @@
     return h('nav', { class: 'navpill', 'aria-label': T('Navigation principale') },
       it('home', 'home', T('Accueil')), it('library', 'book', T('Exercices')),
       h('button', { type: 'button', class: 'nv plus', 'aria-label': T('Créer une séance'), onclick: plusGo }, icon('plus')),
-      it('seances', 'list', T('Séances')), it('calendar', 'cal', T('Calendrier')));
+      it('seances', 'list', T('Mes séances')), it('calendar', 'cal', T('Calendrier')));
   }
   function syncNav(entry) {
     const tabbed = isTabEntry(entry);
@@ -1537,9 +1681,17 @@
     S.entries.push(e);
     const k = dayKey(e.ts);
     if (S.days[k] && !S.days[k].order.includes(ex.id)) S.days[k].order.push(ex.id);
+    setSkip(k, ex.id, false);   // 0.8.7 : une série sur un exercice passé le remet dans la file
+    // 0.8.7 (ticket 18, P12) : l'exercice en cours passe à un autre membre de la liaison : Valider attend la fin du passage.
+    const l = S.days[k] && linkOf(S.days[k].links, ex.id);
+    const nx = l && currentTodo(k);
+    if (nx && nx !== ex.id && l.includes(nx)) { holdSaves(LK_MS); S.lkHop = { from: ex.id, to: nx, at: Date.now() }; }
     await saveUser();
     return e;
   }
+  const LK_MS = 220;   // passage d'un exercice lié au suivant (design 0.8.7)
+  /* Passage A -> B tout juste fait (pour cet exercice), lu une seule fois. */
+  const takeHop = (from) => { const hp = S.lkHop; S.lkHop = null; return hp && hp.from === from && Date.now() - hp.at < 3000 ? hp : null; };
   /* Valeurs de départ d'une série : la série prévue, sinon la dernière faite, sinon 20 kg × 10. */
   function startVals(ex, planned) {
     if (planned && (planned.w !== '' || planned.r !== '')) {
@@ -1577,7 +1729,7 @@
     const tOrder = dayOrder(tk);
     if (S.days[tk] && !S.days[tk].hidden && tOrder.length) {
       const done = new Set(dayEntries(tk).map((e) => e.exerciseId));
-      const k = tOrder.filter((id) => done.has(id)).length;
+      const k = tOrder.filter((id) => done.has(id) && !(S.days[tk].skip || []).includes(id)).length;   // un exercice passé n'est pas fait
       const s = S.sessions[tk];
       // 0.8.3 : plusieurs séances : le titre est celle du haut, les autres suivent (« puis … »).
       const gs = dayGroups(tk).filter((g) => !g.loose);
@@ -1614,6 +1766,16 @@
     wrap.append(weekCard());
     return wrap;
   }
+  /* 0.8.7 : contenu d'une ligne « Série enregistrée ». Avec copy : la partie gauche est un bouton qui recopie
+     la série dans les cases (copy() rend false s'il n'y a rien à recopier) ; « Annuler » reste à part. */
+  function savedRow(text, undo, copy) {
+    const undoBtn = h('button', { type: 'button', class: 'undo', text: T('Annuler'), onclick: undo });
+    if (!copy) return [icon('check'), h('span', { text }), undoBtn];
+    const go = h('span', { class: 'go' }, icon('copy'), h('span', { text: T('Recopier') }));
+    const cut = text.indexOf(' · ');   // « Série 2 enregistrée » en petit, « 80 kg × 10 » en grand
+    return [h('button', { type: 'button', class: 'copyline', onclick: () => { if (copy()) go.lastChild.textContent = T('Recopié'); } },
+      h('span', { class: 'cl-t' }, h('small', {}, icon('check'), cut < 0 ? text : text.slice(0, cut)), cut < 0 ? null : h('b', { text: text.slice(cut + 3) })), go), undoBtn];
+  }
   /* Carte « À faire maintenant » / « Reprendre » : − / + sur le poids et les répétitions, puis « Valider ». */
   function quickCard(ex, isTodo, after) {
     const tk = todayKey();
@@ -1626,11 +1788,14 @@
       h('span', { class: 'qh-txt' }, h('span', { class: 'kicker acc', text: isTodo ? T('À faire maintenant') : T('Reprendre') }),
         h('strong', { text: dn(ex) }), h('span', { class: 'qh-sub', text: kind && !(plan && plan.length) ? '' : T('Série {0}', done + 1) + (plan && plan.length ? ' / ' + plan.length : '') })),
       icon('right')));
-    const hsLine = () => {
+    const hsLine = (copy) => {
       const hs = S.homeSaved; S.homeSaved = null;
-      return hs && S.entries.some((x) => x.id === hs.id) ? h('div', { class: 'saved-line', role: 'status' }, icon('check'), h('span', { text: hs.text }),
-        h('button', { type: 'button', class: 'undo', text: T('Annuler'), onclick: () => { S.entries = S.entries.filter((x) => x.id !== hs.id); saveUser(); after(); } })) : null;
+      const e = hs && S.entries.find((x) => x.id === hs.id);
+      return e ? h('div', { class: 'saved-line', role: 'status' }, ...savedRow(hs.text,
+        () => { S.entries = S.entries.filter((x) => x.id !== hs.id); saveUser(); after(); }, copy && e.exerciseId === ex.id ? () => S.entries.includes(e) && copy(e) : null)) : null;
     };
+    // 0.8.7 : « Passer » sous Valider (maquette 04).
+    const passBtn = () => h('button', { type: 'button', class: 'linkbtn pass', onclick: () => passEx(tk, ex.id, after, after) }, h('span', { text: T('Passer à l’exercice suivant') }), icon('skip'));
     if (kind || ex.missing) {
       const q = isTodo && !ex.missing ? plannedNext(tk, ex.id) : null;
       if (q) {
@@ -1642,7 +1807,9 @@
           }) }, icon('check'), T('Valider la série')),
           h('button', { type: 'button', class: 'btn ghost wide', onclick: open }, T('Ouvrir l’exercice')));
       } else card.append(h('button', { type: 'button', class: 'btn acc wide', onclick: open }, T('Ouvrir l’exercice')));
-      const l = hsLine(); if (l) card.append(l);
+      if (isTodo && canPass(tk, ex.id)) card.append(passBtn());
+      // Pas de cases ici : la recopie ouvre la fiche, cases remplies.
+      const l = hsLine(ex.missing ? null : (e) => { S.copyFrom = e; open(); }); if (l) card.append(l);
       return card;
     }
     const v = startVals(ex, plan ? plan[done] : null);
@@ -1690,12 +1857,16 @@
       S.homeSaved = { id: e.id, text: T('Série enregistrée · {0}', entryText(e)) };   // confirmation dans la carte, après l'affichage
       after();
     }) }, icon('check'), T('Valider')));
+    if (isTodo && canPass(tk, ex.id)) card.append(passBtn());
     // Confirmation de la série tout juste validée, avec « Annuler » (dans la carte, rien ne flotte).
-    const hs = S.homeSaved; S.homeSaved = null;
-    if (hs && S.entries.some((x) => x.id === hs.id)) {
-      card.append(h('div', { class: 'saved-line', role: 'status' }, icon('check'), h('span', { text: hs.text }),
-        h('button', { type: 'button', class: 'undo', text: T('Annuler'), onclick: () => { S.entries = S.entries.filter((x) => x.id !== hs.id); saveUser(); after(); } })));
-    }
+    // 0.8.7 : un toucher sur la ligne remet ses valeurs dans les cases (rien n'est enregistré).
+    const l = hsLine((e) => {
+      if (!!e.bw !== !!v.bw) return false;
+      v.w = e.bw ? (fin(e.x) ? e.x : 0) : e.w; v.r = e.r; out.w(); out.r();
+      card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash');
+      return true;
+    });
+    if (l) card.append(l);
     return card;
   }
   /* « Cette semaine » : une barre par jour (nombre de séries), aujourd'hui en citron. */
@@ -1860,11 +2031,10 @@
     function showSaved(e, n) {
       savedLine.textContent = '';
       if (!e) return;
-      savedLine.append(icon('check'), h('span', { text: T('Série {0} enregistrée · {1}', n, entryText(e)) }),
-        h('button', { type: 'button', class: 'undo', text: T('Annuler'), onclick: () => {
-          S.entries = S.entries.filter((x) => x.id !== e.id); saveUser();
-          lastSaved = null; showSaved(null); paint(); onSaved();
-        } }));
+      savedLine.append(...savedRow(T('Série {0} enregistrée · {1}', n, entryText(e)), () => {
+        S.entries = S.entries.filter((x) => x.id !== e.id); saveUser();
+        lastSaved = null; showSaved(null); paint(); onSaved();
+      }, () => card.copy(e)));
     }
     const lockedNow = () => { const p = plannedAll(); return !!p && doneN() >= p.length + extra; };
     const nextEx = () => { const id = currentTodo(dayK); return id && id !== ex.id ? id : null; };
@@ -1877,11 +2047,13 @@
     // Zone de saisie / zone « tout est fait »
     const entry = h('div', { class: 'serie-entry' });
     const doneBox = h('div', { class: 'serie-done' });
+    const lkBox = h('div');   // 0.8.7 : pastilles de l'enchaînement (journée)
     function paint() {
       const n = doneN();
       const p = plannedAll();
       const locked = lockedNow();
-      title.textContent = locked ? T('Séries prévues faites') : p && n < p.length ? T('Série {0} sur {1}', n + 1, p.length) : T('Série {0}', n + 1);
+      const more = !locked && !!p && n >= p.length;   // 0.8.7 : série en plus, après les séries prévues
+      title.textContent = locked ? T('Séries prévues faites') : p && n < p.length ? T('Série {0} sur {1}', n + 1, p.length) : more ? T('Série en plus · {0}', n + 1) : T('Série {0}', n + 1);
       sub.textContent = locked ? '' : n ? plural(n, 'déjà faite', 'déjà faites') : fixedDay ? cap(fDayLong.format(keyDate(fixedDay))) : T('Première série du jour');
       const np = nextPlanned();
       plannedLine.hidden = !np || locked;
@@ -1889,11 +2061,16 @@
       entry.hidden = locked;
       doneBox.hidden = !locked;
       multiLink.hidden = locked;
+      backLink.hidden = !more;
+      passLink.hidden = locked || more || !ctx.day || !canPass(dayK, ex.id);
+      lkBox.textContent = '';
+      const pills = ctx.day ? linkPills(dayK, ex.id) : null;
+      if (pills) lkBox.append(pills);
       if (locked) {
         doneBox.textContent = '';
         doneBox.append(h('p', { class: 'done-t' }, icon('check'), h('span', { text: plural(p.length, 'série prévue faite', 'séries prévues faites') + T(' pour cet exercice.') })),
           endBtns(),
-          h('button', { type: 'button', class: 'linkbtn', onclick: () => { extra++; paint(); (kind ? mIn : wIn).focus(); } }, icon('plus'), h('span', { text: T('Une série en plus') })));
+          h('button', { type: 'button', class: 'linkbtn', onclick: () => { extra++; paint(); (kind ? mIn : wIn).focus(); } }, icon('plus'), h('span', { text: T('Ajouter une série') })));
       }
       paintChips();
     }
@@ -1914,7 +2091,7 @@
       showSaved(e, doneN());
       paint();
       onSaved();
-      afterAll();
+      if (!hopNext()) afterAll();
       return true;
     }
     async function save() {
@@ -1941,13 +2118,21 @@
       showSaved(e, doneN());
       paint();
       onSaved();
-      afterAll();
+      if (!hopNext()) afterAll();
+      return true;
+    }
+    // 0.8.7 (ticket 18) : exercice lié : la fiche passe seule au suivant de la liaison.
+    function hopNext() {
+      const hp = takeHop(ex.id);
+      if (!hp || !ctx.day) return false;
+      replaceNow('exercise', { id: hp.to, day: dayK }, reduceMotion() ? 'fade' : 'fwd');
+      toast(T('À toi : {0}', dn(getEx(hp.to))));
       return true;
     }
     function afterAll() {
       // Toutes les séries prévues faites : on propose de passer à l'exercice suivant.
       const p = plannedAll();
-      if (p && doneN() === p.length + extra) {
+      if (p && !extra && doneN() === p.length) {   // une série en plus ne repose pas la question
         const id = nextEx();
         bottomSheet((bx, close) => {
           bx.append(h('div', { class: 'bs-done' }, h('span', { class: 'bs-done-ic' }, icon('check')),
@@ -1960,6 +2145,10 @@
       }
     }
     const multiLink = h('button', { type: 'button', class: 'linkbtn' }, icon('stack'), h('span', { text: T('Noter plusieurs séries') }));
+    const backLink = h('button', { type: 'button', class: 'linkbtn', onclick: () => { extra = Math.max(0, doneN() - plannedAll().length); paint(); } }, h('span', { text: T('Retour sans série en plus') }));
+    const passLink = h('button', { type: 'button', class: 'linkbtn' }, h('span', { text: T('Passer à l’exercice suivant') }), icon('skip'));
+    passLink.addEventListener('click', () => passEx(dayK, ex.id, () => { S.guard = null; const id = nextEx(); if (id) goNext(id); else replaceNow('session', dayK, 'fwd'); },
+      () => { snapshot(); render(S.stack[S.stack.length - 1]); }));
     // Quitter avec des valeurs changées et pas validées : WorkLog demande.
     let base = '';
     const sig = () => (kind ? kAll().map((x) => x.value).join('|') : wIn.value + '|' + rIn.value);
@@ -1987,8 +2176,9 @@
       ...(KF.length ? [h('div', { class: 'kgrid' }, ...KF.map((k) => h('label', { class: 'kf' }, kick(CFIELD[k].label), kIns[k])))] : []),
       h('div', { class: 'mini-chips' }, bwBtn, dtChip),
       msg,
-      h('button', { type: 'button', class: 'btn acc wide big', onclick: onceClick(async () => { if (await save()) markBase(); }) }, icon('check'), h('span', { text: T('Valider la série') })));
-    card.append(h('div', { class: 'serie-head' }, title, sub), plannedLine, entry, doneBox, savedLine, h('div', { class: 'serie-links' }, multiLink));
+      h('button', { type: 'button', class: 'btn acc wide big', onclick: onceClick(async () => { if (await save()) markBase(); }) }, icon('check'), h('span', { text: T('Valider la série') })),
+      h('div', { class: 'serie-pass' }, passLink, backLink));
+    card.append(h('div', { class: 'serie-head' }, title, sub), lkBox, plannedLine, entry, doneBox, savedLine, h('div', { class: 'serie-links' }, multiLink));
     markBase();
     S.guard = guard;
     card.setFrom = (src) => {
@@ -2007,6 +2197,13 @@
       v.r = parseNum(rv.r);
       fill(); paint();
       card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash');
+    };
+    // 0.8.7 : recopier une série enregistrée dans les cases (rien n'est enregistré) ; série annulée ou supprimée : rien.
+    // Toutes les séries prévues faites : la recopie ouvre une série en plus déjà remplie.
+    card.copy = (e) => {
+      if (!S.entries.some((x) => x.id === e.id)) return false;
+      if (lockedNow()) extra = doneN() - plannedAll().length + 1;
+      card.setFrom(e); return true;
     };
     card.openMulti = openMulti;
     card.refresh = () => { paint(); };
@@ -2125,11 +2322,13 @@
       return d;
     }
     let draft = null;
+    const copyFrom = S.copyFrom; S.copyFrom = null;
     if (S.draft && S.draft.id === id) { draft = S.draft.rows; S.draft = null; }
     let copyToForm;
     if (!ex.missing) {
       // 0.8.2 : la carte « Série n » pour tous les exercices (musculation, cardio, étirements).
       serie = serieCard(ex, { day: dayCtx, arg }, refresh);
+      if (copyFrom && copyFrom.exerciseId === id) serie.copy(copyFrom);   // ligne « Série enregistrée » touchée hors de la fiche
       wrap.append(serie);
       copyToForm = (e) => { serie.setFrom(e); serie.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'center' }); };
       if (draft) setTimeout(() => serie.openMulti(draft), 50);   // « Annuler » après plusieurs séries : la saisie revient
@@ -2647,7 +2846,7 @@
   const TABS = [['fav', T('Favoris')], ['musc', T('Musculation')], ['str', T('Étirements')]];
   function viewLibrary(arg, ui) {
     const wrap = h('main', { class: 'page library' });
-    // Mode « ajouter des exercices » à une séance du jour (pick: 'day') ou à une séance type (pick: 'plan').
+    // Mode « ajouter des exercices » à une séance du jour (pick: 'day') ou à une séance (pick: 'plan').
     const pick = arg && arg.pick ? arg : null;
     const pickPlan = pick && pick.pick === 'plan' ? (S.planDraft && S.planDraft.p.id === pick.id ? S.planDraft.p : S.plans.find((p) => p.id === pick.id)) : null;
     const picked = (id) => (pickPlan ? pickPlan.items.some((it) => it.ex === id) : pick ? dayOrder(pick.id).includes(id) : false);
@@ -2946,7 +3145,7 @@
     async function wipeAll() {
       const nSess = Object.keys(S.sessions).length + Object.keys(S.days).length;
       if (!S.entries.length && !nSess) { toast(T('Il n’y a rien à supprimer.')); return; }
-      const ok = await confirmDialog({ title: T('Êtes-vous sûr de vouloir faire ça ?'), text: T('Toutes les séries (') + S.entries.length + T('), les noms et notes de séances seront supprimés. Tes favoris, tes notes d’exercices et tes séances types sont conservés.'), yes: T('Oui'), no: T('Non') });
+      const ok = await confirmDialog({ title: T('Êtes-vous sûr de vouloir faire ça ?'), text: T('Toutes les séries (') + S.entries.length + T('), les noms et notes des journées seront supprimés. Tes favoris, tes notes d’exercices et tes séances sont conservés.'), yes: T('Oui'), no: T('Non') });
       if (!ok) return;
       await wipeHistory(); render(); toast(T('Historique supprimé'));
     }
@@ -2961,7 +3160,7 @@
   }
   /* ---------- export et import ----------
      Export complet (Historique) : tout ce que tu as rempli. Exports partiels : favoris (onglet Favoris
-     de la bibliothèque) ou séances types (Mes séances). Un import ajoute ce qui manque, sans rien
+     de la bibliothèque) ou séances (Mes séances). Un import ajoute ce qui manque, sans rien
      effacer ni créer de doublon. */
   const stamp = () => dayKey(Date.now());
   async function exportData() {
@@ -2986,9 +3185,9 @@
     const ok = await shareFile('worklog-seances-' + stamp() + '.json', JSON.stringify(data, null, 2), 'application/json');
     if (ok) toast(T('{0} prêtes : enregistre le fichier.', plural(plans.length, 'séance', 'séances')));
   }
-  /* Choix des séances types à exporter : toutes, ou seulement celles cochées. */
+  /* Choix des séances à exporter : toutes, ou seulement celles cochées. */
   function exportPlansSheet() {
-    if (!S.plans.length) { toast(T('Aucune séance type à exporter.')); return; }
+    if (!S.plans.length) { toast(T('Aucune séance à exporter.')); return; }
     const sel = new Set(S.plans.map((p) => p.id));
     bottomSheet((box, close) => {
       box.append(h('h2', { class: 'bs-title', text: T('Exporter des séances') }));
@@ -3098,7 +3297,7 @@
       const bits = [];
       if (Array.isArray(d.entries)) bits.push(plural(r.added, 'série ajoutée', 'séries ajoutées') + (r.dupes ? ', ' + plural(r.dupes, 'déjà présente', 'déjà présentes') : '') + (r.invalid ? ', ' + plural(r.invalid, 'ligne invalide ignorée', 'lignes invalides ignorées') : ''));
       if (r.favs) bits.push(plural(r.favs, 'favori ajouté', 'favoris ajoutés'));
-      if (r.plans) bits.push(plural(r.plans, 'séance type ajoutée', 'séances types ajoutées'));
+      if (r.plans) bits.push(plural(r.plans, 'séance ajoutée', 'séances ajoutées'));
       toast(bits.join(' · ') || T('Rien de nouveau dans ce fichier.'), { ms: 4500 });
       return true;
     } catch (e) {
@@ -3106,7 +3305,7 @@
       return false;
     }
   }
-  /* Import partiel : seulement les favoris, ou seulement les séances types, d'un fichier WorkLog (partiel ou complet). */
+  /* Import partiel : seulement les favoris, ou seulement les séances, d'un fichier WorkLog (partiel ou complet). */
   async function importPart(file, part) {
     try {
       const d = await readWorkLog(file);
@@ -3215,7 +3414,7 @@
     const g = [...c.entries()].sort((a, b) => b[1] - a[1])[0];
     return g ? g[0] : '';
   }
-  /* Prépare une journée à partir d'une séance type ou d'une ancienne séance. */
+  /* Prépare une journée à partir d'une séance ou d'une ancienne journée. */
   function startDay(key, src) {
     const d = dayMeta(key, true);
     delete d.hidden;
@@ -3225,7 +3424,9 @@
       const sets = (it.sets || []).filter(keepSet);
       if (sets.length) d.plan[it.ex] = sets.map(cleanSet);
     }
-    // La journée garde le lien vers la séance type d'origine (pour la retirer si la séance type est supprimée).
+    // 0.8.7 : liaisons de la séance copiées sur la journée (un exercice déjà lié ce jour-là garde sa liaison).
+    for (const l of src.links || []) if (l.every((x) => d.order.includes(x) && !linkOf(d.links, x))) d.links = (d.links || []).concat([l.slice()]);
+    // La journée garde le lien vers la séance d'origine (pour la retirer si la séance est supprimée).
     if (src.id && S.plans.some((p) => p.id === src.id)) d.src = [...new Set((d.src || []).concat(src.id))];
     const main = GROUPS.has(src.main) ? src.main : guessMain(src.items.map((it) => it.ex));
     if (main && !S.sessions[key]) {
@@ -3235,14 +3436,25 @@
   }
   const sessionTitle = (s) => s.name || GROUPS.get(s.main).label;
 
-  /* ---------- programmation des séances types ----------
+  /* ---------- programmation des séances ----------
      Une date précise : la séance est ajoutée tout de suite à ce jour du calendrier.
      Une répétition (chaque semaine, toutes les 2 à 4 semaines, certains jours) : chaque date est
      affichée dans le calendrier et ajoutée au jour même (ou quand on ouvre ce jour à l'avance). */
   const wdOf = (key) => (keyDate(key).getDay() + 6) % 7;   // 0 = lundi … 6 = dimanche
   const mondayOf = (key) => { const d = keyDate(key); d.setDate(d.getDate() - wdOf(key)); return d.getTime(); };
   const WD = (style) => [0, 1, 2, 3, 4, 5, 6].map((i) => new Intl.DateTimeFormat(LOC(), { weekday: style }).format(new Date(2024, 0, 1 + i)));
+  /* Contrat 5, modes (b), (c), (d) : écarts comptés sur les dates en UTC (Date.UTC), un changement d'heure n'a aucun effet.
+     Mois : quantième de start, ou dernier jour d'un mois plus court (Date.UTC(y, m, 0) = dernier jour du mois m). */
+  const ymd = (key) => key.split('-').map(Number);
+  const utcDay = (key) => { const [y, m, d] = ymd(key); return Date.UTC(y, m - 1, d) / 86400000; };
+  function occursEvery(sc, key) {
+    if (key < sc.start || (sc.until && key > sc.until)) return false;
+    if (sc.unit !== 'm') return (utcDay(key) - utcDay(sc.start)) % (sc.unit === 'w' ? 7 * sc.every : sc.every) === 0;
+    const [y0, m0, d0] = ymd(sc.start); const [y, m, d] = ymd(key);
+    return ((y - y0) * 12 + m - m0) % sc.every === 0 && d === Math.min(d0, new Date(Date.UTC(y, m, 0)).getUTCDate());
+  }
   function occurs(sc, key) {
+    if (sc.unit) return occursEvery(sc, key);
     if (key < sc.start || (sc.until && key > sc.until) || !sc.days.includes(wdOf(key))) return false;
     return Math.round((mondayOf(key) - mondayOf(sc.start)) / (7 * 86400000)) % sc.every === 0;
   }
@@ -3259,13 +3471,32 @@
     return true;
   }
   const joinList = (arr) => (arr.length < 2 ? arr.join('') : arr.slice(0, -1).join(', ') + ' ' + T('et') + ' ' + arr[arr.length - 1]);
-  function schedText(sc) {
-    const names = WD('long'); const days = joinList(sc.days.map((i) => names[i]));
-    const rep = sc.every === 1 ? T('chaque {0}', days) : T('toutes les {0} semaines : {1}', sc.every, days);
-    return rep + ' · ' + T('à partir du {0}', fDayShort.format(keyDate(sc.start))) + (sc.until ? ' · ' + T('jusqu’au {0}', fDayShort.format(keyDate(sc.until))) : '');
+  /* 0.8.7 : modes du contrat 5 (« tous les 3 jours », « toutes les 2 semaines, le jeudi », « tous les mois, le 31 »).
+     short : sans la date de départ (pastille de « Mes séances »). */
+  function schedText(sc, short) {
+    let rep;
+    if (sc.unit === 'd') rep = sc.every === 1 ? T('tous les jours') : T('tous les {0} jours', sc.every);
+    else if (sc.unit === 'w') { const wd = WD('long')[wdOf(sc.start)]; rep = sc.every === 1 ? T('chaque {0}', wd) : T('toutes les {0} semaines, le {1}', sc.every, wd); }
+    else if (sc.unit === 'm') { const q = ymd(sc.start)[2]; rep = (sc.every === 1 ? T('tous les mois') : T('tous les {0} mois', sc.every)) + ', ' + T('le {0}', q === 1 ? T('1er') : String(q)); }
+    else {
+      const names = WD('long'); const days = joinList(sc.days.map((i) => names[i]));
+      rep = sc.every === 1 ? T('chaque {0}', days) : T('toutes les {0} semaines : {1}', sc.every, days);
+    }
+    return rep + (short ? '' : ' · ' + T('à partir du {0}', fDayShort.format(keyDate(sc.start)))) + (sc.until ? ' · ' + T('jusqu’au {0}', fDayShort.format(keyDate(sc.until))) : '');
   }
-  /* Retire d'un ou plusieurs jours les exercices prévus (pas encore faits) d'une séance type.
-     keys absent : tous les jours liés à cette séance type. Les séries déjà faites restent. */
+  /* Les n prochaines dates d'une programmation, à partir d'aujourd'hui. */
+  function nextDates(sc, n) {
+    const out = []; const d = keyDate(sc.start > todayKey() ? sc.start : todayKey());
+    for (let i = 0; i < 2000 && out.length < n; i++) {
+      const k = dayKey(d.getTime());
+      if (sc.until && k > sc.until) break;
+      if (occurs(sc, k)) out.push(k);
+      d.setDate(d.getDate() + 1);
+    }
+    return out;
+  }
+  /* Retire d'un ou plusieurs jours les exercices prévus (pas encore faits) d'une séance.
+     keys absent : tous les jours liés à cette séance. Les séries déjà faites restent. */
   function unplan(p, keys) {
     const ids = new Set(p.items.map((it) => it.ex));
     const nm = p.name.trim();
@@ -3281,7 +3512,7 @@
       if (!d.order.length && !d.note) delete S.days[k];
     }
   }
-  /* Supprime une séance type : sa programmation et ses exercices prévus non faits disparaissent du calendrier. */
+  /* Supprime une séance : sa programmation et ses exercices prévus non faits disparaissent du calendrier. */
   async function removePlan(p) {
     S.plans = S.plans.filter((x) => x.id !== p.id);
     S.schedules = S.schedules.filter((sc) => sc.plan !== p.id);
@@ -3295,66 +3526,151 @@
     if (p) unplan(p, sc.made.filter((k) => k >= tk && !dayEntries(k).length));
     await saveUser();
   }
-  /* Fenêtre « Programmer » : séance type, date, répétition (jours de la semaine, fin facultative). */
-  function scheduleDialog(opts) {
-    const plans = S.plans.slice().sort((a, b) => planTitle(a).localeCompare(planTitle(b), LANG));
-    if (!plans.length) { toast(T('Crée d’abord une séance type (Séances › Créer une séance).')); return; }
+  /* 0.8.7 (ticket 15) : « Placer » une séance : sur un jour, ou avec une fréquence (une par ligne, modifiable). */
+  function placeSheet(p, after) {
+    if (!p.items.length) { toast(T('Cette séance n’a pas encore d’exercice.')); return; }
+    const done = after || (() => {});
+    const scs = S.schedules.filter((sc) => sc.plan === p.id);
+    bottomSheet((box, close) => {
+      const opt = (ic, title, sub, run) => h('button', { type: 'button', class: 'bs-item two', onclick: () => close(run) }, icon(ic),
+        h('span', { class: 'bs-tt' }, h('b', { text: title }), sub ? h('small', { text: sub }) : null));
+      box.append(h('h2', { class: 'bs-title', text: T('Placer « {0} »', planTitle(p)) }),
+        opt('cal', T('Sur un jour'), T('aujourd’hui, demain ou une date'), () => dayPicker(p, done)),
+        // Déjà programmée : sa fréquence s'ouvre, modifiable, avec « Retirer la fréquence ».
+        ...scs.map((sc) => opt('history', T('Fréquence : {0}', schedText(sc, true)), T('modifier ou retirer'), () => freqDialog(p, sc, done))),
+        opt('plus', scs.length ? T('Ajouter une fréquence') : T('Avec une fréquence'), T('jours de la semaine, ou tous les N jours, semaines, mois'), () => freqDialog(p, null, done)),
+        h('button', { type: 'button', class: 'btn ghost wide bs-cancel', text: T('Annuler'), onclick: () => close() }));
+    });
+  }
+  /* « Sur quel jour ? » : Aujourd'hui, Demain ou une date ; un jour déjà prévu propose remplacer ou ajouter (0.8.5). */
+  function dayPicker(p, after) {
     const tk = todayKey();
-    let planId = opts.plan ? opts.plan.id : plans[0].id;
-    const planSel = opts.plan ? null : h('select', { class: 'field left', id: 'sc-plan' }, plans.map((p) => h('option', { value: p.id, text: planTitle(p) })));
-    if (planSel) planSel.addEventListener('change', () => { planId = planSel.value; });
-    const dateIn = h('input', { class: 'field left', type: 'date', id: 'sc-date', min: tk });
-    dateIn.value = opts.date && opts.date >= tk ? opts.date : tk;
-    const repSel = h('select', { class: 'field left', id: 'sc-rep' },
-      [['0', T('Une seule fois')], ['1', T('Chaque semaine')], ['2', T('Toutes les 2 semaines')], ['3', T('Toutes les 3 semaines')], ['4', T('Toutes les 4 semaines')]].map(([v, t]) => h('option', { value: v, text: t })));
-    const days = new Set([wdOf(dateIn.value)]);
-    const dayBox = h('div', { class: 'wdays', role: 'group', 'aria-label': T('Jours de la semaine') });
-    const untilIn = h('input', { class: 'field left', type: 'date', id: 'sc-until', min: tk });
-    const repBox = h('div', { class: 'repbox', hidden: true }, h('span', { class: 'lbl', text: T('Jours') }), dayBox,
-      h('label', { class: 'lbl', for: 'sc-until', text: T('Jusqu’au (facultatif)') }), untilIn);
+    const tm = new Date(); tm.setDate(tm.getDate() + 1);
+    const dateIn = h('input', { class: 'field left', type: 'date', id: 'pl-date', min: tk });
+    dateIn.value = tk;
     const msg = h('p', { class: 'form-msg', role: 'alert' });
-    function paintDays() {
-      dayBox.textContent = '';
-      const short = WD('narrow'); const long = WD('long');
-      short.forEach((t, i) => dayBox.append(h('button', { type: 'button', class: 'wd', 'aria-pressed': String(days.has(i)), 'aria-label': long[i], text: t,
-        onclick: () => { if (days.has(i)) { if (days.size > 1) days.delete(i); } else days.add(i); paintDays(); } })));
-    }
-    paintDays();
-    repSel.addEventListener('change', () => { repBox.hidden = repSel.value === '0'; });
-    dateIn.addEventListener('change', () => { if (isKey(dateIn.value) && days.size === 1) { days.clear(); days.add(wdOf(dateIn.value)); paintDays(); } msg.textContent = ''; });
     let close = null;
-    async function save() {
-      const date = dateIn.value;
-      if (!isKey(date) || date < tk) { msg.textContent = T('Choisis une date à partir d’aujourd’hui.'); return; }
-      const p = S.plans.find((x) => x.id === planId);
-      if (!p) return;
-      if (!p.items.length) { msg.textContent = T('Cette séance type n’a pas encore d’exercice.'); return; }
-      const every = Number(repSel.value);
-      if (!every) {
-        startDay(date, p);
-        if (date === tk) p.last = tk;
-        await saveUser();
-        close();
-        toast(T('« {0} » prévue le {1}', planTitle(p), fDayLong.format(keyDate(date))));
-      } else {
-        const until = untilIn.value;
-        if (until && (!isKey(until) || until < date)) { msg.textContent = T('La date de fin doit être après la date de début.'); return; }
-        const sc = { id: uid(), plan: p.id, start: date, every, days: [...days].sort(), until: until || '', made: [] };
-        S.schedules.push(sc);
-        materialize(tk);
-        await saveUser();
-        close();
-        toast(T('« {0} » programmée {1}', planTitle(p), schedText(sc)), { ms: 5000 });
-      }
-      if (opts.onDone) opts.onDone(date);
-    }
+    const place = (k) => { if (!isKey(k) || k < tk) { msg.textContent = T('Choisis une date à partir d’aujourd’hui.'); return; } close(); startPlanOn(p, k, after); };
     const box = h('div', { class: 'dialog sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'dlg-t' },
-      h('h2', { id: 'dlg-t', text: opts.plan ? T('Programmer « {0} »', planTitle(opts.plan)) : T('Prévoir une séance') }),
-      planSel ? h('label', { class: 'lbl', for: 'sc-plan', text: T('Séance type') }) : null, planSel,
-      h('label', { class: 'lbl', for: 'sc-date', text: T('Date') }), dateIn,
-      h('label', { class: 'lbl', for: 'sc-rep', text: T('Répétition') }), repSel, repBox, msg,
+      h('h2', { id: 'dlg-t', text: T('Sur quel jour ?') }),
+      h('div', { class: 'acts' }, h('button', { type: 'button', class: 'btn ghost', text: T('Aujourd’hui'), onclick: () => place(tk) }),
+        h('button', { type: 'button', class: 'btn ghost', text: T('Demain'), onclick: () => place(dayKey(tm.getTime())) })),
+      h('label', { class: 'lbl', for: 'pl-date', text: T('Choisir une date') }), dateIn,
+      h('p', { class: 'hint', text: T('Plusieurs séances peuvent être placées le même jour.') }), msg,
       h('div', { class: 'acts' }, h('button', { type: 'button', class: 'btn ghost', text: T('Annuler'), onclick: () => close() }),
-        h('button', { type: 'button', class: 'btn primary', text: T('Programmer'), onclick: save })));
+        h('button', { type: 'button', class: 'btn primary', text: T('Placer'), onclick: () => place(dateIn.value) })));
+    close = openModal(box);
+  }
+  /* Choisir la séance à placer sur un jour (page d'une journée). */
+  function pickPlanFor(key, after) {
+    const plans = S.plans.filter((p) => p.items.length).sort((a, b) => planTitle(a).localeCompare(planTitle(b), LANG));
+    if (!plans.length) { toast(T('Crée d’abord une séance (Mes séances › Créer une séance).')); return; }
+    actionSheet(T('Placer une séance'), plans.map((p) => ({ icon: 'folder', label: planTitle(p), run: () => startPlanOn(p, key, after) })));
+  }
+  /* Fréquence d'une séance (maquette 06) : « Jours de la semaine » (toutes les 1 à 4 semaines) ou
+     « Tous les… » N jours, semaines, mois (contrat 5). sc0 : fréquence existante, modifiée sur place. */
+  function freqDialog(p, sc0, after) {
+    const tk = todayKey();
+    const MAX = { d: 60, w: 26, m: 12 };
+    let tab = sc0 && sc0.unit ? 'n' : 'w';
+    let wEvery = sc0 && !sc0.unit ? sc0.every : 1;
+    const wDays = new Set(sc0 && !sc0.unit ? sc0.days : [wdOf(tk)]);
+    let nUnit = sc0 && sc0.unit ? sc0.unit : 'd';
+    const startIn = h('input', { class: 'field left', type: 'date', id: 'fq-start' });
+    const untilIn = h('input', { class: 'field left', type: 'date', id: 'fq-until' });
+    startIn.value = sc0 ? sc0.start : tk;
+    if (!sc0) startIn.min = tk;
+    untilIn.value = sc0 ? sc0.until || '' : '';
+    const nIn = h('input', { class: 'field fq-n', type: 'text', inputmode: 'numeric', autocomplete: 'off', enterkeyhint: 'done', 'aria-label': T('Nombre') });
+    nIn.value = String(sc0 && sc0.unit ? sc0.every : 1);
+    const tabs = h('div', { class: 'tabs two', role: 'tablist' });
+    const panel = h('div', { class: 'fq-panel' });
+    const sum = h('p', { class: 'fq-sum', 'aria-live': 'polite' });
+    const dates = h('ul', { class: 'fq-dates' });
+    const msg = h('p', { class: 'form-msg', role: 'alert' });
+    const saveBtn = h('button', { type: 'button', class: 'btn primary', text: T('Enregistrer la fréquence') });
+    const draft = () => {
+      const base = { id: sc0 ? sc0.id : uid(), plan: p.id, start: startIn.value, until: untilIn.value || '', made: sc0 ? sc0.made.slice() : [] };
+      if (tab === 'w') return Object.assign(base, { every: wEvery, days: [...wDays].sort() });
+      return Object.assign(base, { every: /^\d+$/.test(nIn.value.trim()) ? Number(nIn.value.trim()) : NaN, days: [], unit: nUnit });
+    };
+    const problem = (sc) => (!isKey(sc.start) || (!sc0 && sc.start < tk) ? T('Choisis une date à partir d’aujourd’hui.')
+      : sc.until && sc.until < sc.start ? T('La date de fin doit être après la date de début.')
+        : sc.unit && !(sc.every >= 1 && sc.every <= MAX[sc.unit]) ? T('Entre un nombre de 1 à {0}.', MAX[sc.unit]) : '');
+    const seg = (label, items, cur, set) => h('div', { class: 'seg fq-seg', role: 'group', 'aria-label': label },
+      items.map(([v, t]) => h('button', { type: 'button', class: 'segb', 'aria-pressed': String(cur === v), text: t, onclick: () => { set(v); paintPanel(); paint(); } })));
+    function paintPanel() {
+      tabs.textContent = '';
+      [['w', T('Jours de la semaine')], ['n', T('Tous les…')]].forEach(([id, t]) => tabs.append(h('button', { type: 'button', role: 'tab', class: 'tab', 'aria-selected': String(tab === id), text: t,
+        onclick: () => { tab = id; paintPanel(); paint(); } })));
+      panel.textContent = '';
+      if (tab === 'w') {
+        const dayBox = h('div', { class: 'wdays', role: 'group', 'aria-label': T('Jours de la semaine') });
+        const short = WD('narrow'); const long = WD('long');
+        short.forEach((t, i) => dayBox.append(h('button', { type: 'button', class: 'wd', 'aria-pressed': String(wDays.has(i)), 'aria-label': long[i], text: t,
+          onclick: () => { if (wDays.has(i)) { if (wDays.size > 1) wDays.delete(i); } else wDays.add(i); paintPanel(); paint(); } })));
+        panel.append(h('span', { class: 'lbl', text: T('Jours') }), dayBox, h('span', { class: 'lbl', text: T('Toutes les') }),
+          seg(T('Toutes les'), [1, 2, 3, 4].map((n) => [n, T('{0} sem.', n)]), wEvery, (v) => { wEvery = v; }));
+      } else {
+        const step = (dd) => { const n = Number(nIn.value) || 0; nIn.value = String(Math.min(MAX[nUnit], Math.max(1, n + dd))); paint(); };
+        panel.append(seg(T('Unité'), [['d', T('jours')], ['w', T('semaines')], ['m', T('mois')]], nUnit, (v) => { nUnit = v; }),
+          h('div', { class: 'fq-step' }, h('button', { type: 'button', class: 'qs-b', 'aria-label': T('Moins'), onclick: () => step(-1) }, icon('minus')), nIn,
+            h('span', { class: 'fq-u', text: { d: T('jours'), w: T('semaines'), m: T('mois') }[nUnit] }),
+            h('button', { type: 'button', class: 'qs-b', 'aria-label': T('Plus'), onclick: () => step(1) }, icon('plus'))),
+          h('p', { class: 'hint fq-hint' }));
+      }
+    }
+    function paint() {
+      const sc = draft(); const bad = problem(sc);
+      msg.textContent = bad;
+      nIn.classList.toggle('bad', tab === 'n' && !(sc.every >= 1 && sc.every <= MAX[nUnit]));
+      const hint = panel.querySelector('.fq-hint');
+      if (hint) hint.textContent = T('De 1 à {0}.', MAX[nUnit]) + (nUnit === 'w' && isKey(sc.start) ? ' ' + T('Même jour que le départ : {0}.', WD('long')[wdOf(sc.start)])
+        : nUnit === 'm' ? ' ' + T('Si le mois est plus court, ce sera son dernier jour.') : '');
+      saveBtn.disabled = !!bad;
+      sum.textContent = bad ? '' : cap(schedText(sc));
+      dates.textContent = '';
+      if (bad) return;
+      const q = sc.unit === 'm' ? ymd(sc.start)[2] : 0;
+      for (const k of nextDates(sc, 5)) dates.append(h('li', { class: ymd(k)[2] < q ? 'flag' : '' }, h('span', { text: cap(fDayShort.format(keyDate(k))) }),
+        ymd(k)[2] < q ? h('small', { text: T('dernier jour du mois') }) : null));
+      if (!dates.childNodes.length) dates.append(h('li', {}, h('span', { text: T('Aucune date à venir.') })));
+    }
+    nIn.addEventListener('input', paint);
+    nIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); nIn.blur(); } });
+    startIn.addEventListener('change', paint);
+    untilIn.addEventListener('change', paint);
+    let close = null;
+    saveBtn.addEventListener('click', async () => {
+      const sc = draft();
+      if (problem(sc)) { paint(); return; }
+      if (sc0) {
+        // Dates déjà ajoutées au calendrier qui ne tombent plus : retirées si rien n'y est fait.
+        const drop = sc0.made.filter((k) => k >= tk && !occurs(sc, k) && !dayEntries(k).length);
+        if (drop.length) unplan(p, drop);
+        sc.made = sc.made.filter((k) => !drop.includes(k));
+        const i = S.schedules.indexOf(sc0);
+        if (i >= 0) S.schedules[i] = sc; else S.schedules.push(sc);
+      } else S.schedules.push(sc);
+      materialize(tk);
+      await saveUser();
+      close();
+      toast(T('« {0} » : {1}', planTitle(p), schedText(sc)), { ms: 5000 });
+      if (after) after();
+    });
+    paintPanel(); paint();
+    const box = h('div', { class: 'dialog sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'dlg-t' },
+      h('h2', { id: 'dlg-t', text: T('Fréquence de « {0} »', planTitle(p)) }), tabs, panel,
+      h('label', { class: 'lbl', for: 'fq-start', text: T('Départ') }), startIn,
+      h('label', { class: 'lbl', for: 'fq-until', text: T('Fin (facultatif)') }), untilIn,
+      sum, h('span', { class: 'lbl', text: T('Prochaines dates') }), dates, msg,
+      h('div', { class: 'acts' }, h('button', { type: 'button', class: 'btn ghost', text: T('Annuler'), onclick: () => close() }), saveBtn),
+      sc0 ? h('button', { type: 'button', class: 'textbtn danger center', text: T('Retirer la fréquence'), onclick: async () => {
+        const ok = await confirmDialog({ title: T('Retirer cette fréquence ?'), text: T('Les dates à venir disparaissent du calendrier. Tes séries déjà faites restent.'), yes: T('Retirer'), no: T('Annuler') });
+        if (!ok) return;
+        await removeSchedule(sc0); close(); toast(T('Fréquence retirée'));
+        if (after) after();
+      } }) : null);
     close = openModal(box);
   }
 
@@ -3385,77 +3701,113 @@
       h('button', { type: 'button', class: 'pill', onclick: () => go('history') }, icon('history'), T('Historique'))));
     let sel = /^\d{4}-\d{2}-\d{2}$/.test(ui.sel || '') ? ui.sel : (arg && arg.day) || todayKey();
     if (!S.cal || (arg && arg.day && !ui.sel)) { const d = keyDate(sel); S.cal = { y: d.getFullYear(), m: d.getMonth() }; }
-    S.getUI = () => ({ sel });
+    let week = !!ui.week;   // 0.8.7 (maquette 23) : après le toucher d'un jour, une seule semaine ; « Mois » redéploie
+    S.getUI = () => ({ sel, week });
     const box = h('div');
     wrap.append(box);
-    const select = (k) => { sel = k; const d = keyDate(k); S.cal = { y: d.getFullYear(), m: d.getMonth() }; render(); };
+    const select = (k) => { sel = k; week = true; const d = keyDate(k); S.cal = { y: d.getFullYear(), m: d.getMonth() }; render(); };
 
     function render() {
       box.textContent = '';
       materialize(sel);   // séance programmée ce jour-là (aujourd'hui ou à venir) : ajoutée au jour
       const { y, m } = S.cal;
-      const now = new Date();
-      const isCurrent = y === now.getFullYear() && m === now.getMonth();
+      const tk = todayKey();
       const byDay = daysIndex();
       const recs = recordDays();
-      const streak = weekStreak(byDay);
+      const streak = week ? 0 : weekStreak(byDay);
       if (streak) {
         box.append(h('section', { class: 'streak' }, h('span', { class: 'streak-ic' }, icon('flame')),
           h('div', {}, h('strong', { text: streak > 1 ? T('{0} semaines d’affilée', streak) : T('1 semaine d’affilée') }),
             h('span', { text: T('avec au moins une séance par semaine') }))));
       }
-      box.append(h('div', { class: 'monthbar' },
-        h('button', { type: 'button', class: 'iconbtn', 'aria-label': T('Mois précédent'), onclick: () => { S.cal = m === 0 ? { y: y - 1, m: 11 } : { y, m: m - 1 }; render(); } }, icon('left')),
-        h('h2', { text: fMonth.format(new Date(y, m, 1)) }),
-        h('button', { type: 'button', class: 'iconbtn', 'aria-label': T('Mois suivant'), onclick: () => { S.cal = m === 11 ? { y: y + 1, m: 0 } : { y, m: m + 1 }; render(); } }, icon('right'))));
+      box.append(week ? h('div', { class: 'monthbar' }, h('h2', { text: fMonth.format(keyDate(sel)) }),
+        h('button', { type: 'button', class: 'chip', onclick: () => { week = false; render(); } }, icon('down'), T('Mois')))
+        : h('div', { class: 'monthbar' },
+          h('button', { type: 'button', class: 'iconbtn', 'aria-label': T('Mois précédent'), onclick: () => { S.cal = m === 0 ? { y: y - 1, m: 11 } : { y, m: m - 1 }; render(); } }, icon('left')),
+          h('h2', { text: fMonth.format(new Date(y, m, 1)) }),
+          h('button', { type: 'button', class: 'iconbtn', 'aria-label': T('Mois suivant'), onclick: () => { S.cal = m === 11 ? { y: y + 1, m: 0 } : { y, m: m + 1 }; render(); } }, icon('right'))));
       const grid = h('div', { class: 'cal heat' });
       WD('narrow').forEach((d) => grid.append(h('div', { class: 'wd', 'aria-hidden': 'true', text: d.toUpperCase() })));
-      const lead = (new Date(y, m, 1).getDay() + 6) % 7;
-      for (let i = 0; i < lead; i++) grid.append(h('div'));
-      const nDays = new Date(y, m + 1, 0).getDate();
+      // Mois : cases vides avant le 1er, puis les jours du mois ; semaine : du lundi au dimanche du jour choisi.
+      const keys = [];
+      if (week) { const d0 = new Date(mondayOf(sel)); for (let i = 0; i < 7; i++) keys.push(dayKey(new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + i).getTime())); }
+      else {
+        const lead = (new Date(y, m, 1).getDay() + 6) % 7;
+        for (let i = 0; i < lead; i++) grid.append(h('div'));
+        const nDays = new Date(y, m + 1, 0).getDate();
+        for (let d = 1; d <= nDays; d++) keys.push(y + '-' + pad2(m + 1) + '-' + pad2(d));
+      }
       let sessions = 0; let nRec = 0; let nSets = 0;
-      for (let d = 1; d <= nDays; d++) {
-        const k = y + '-' + pad2(m + 1) + '-' + pad2(d);
+      for (const k of keys) {
+        const d = keyDate(k).getDate();
         const has = byDay.has(k);
-        const planned = !has && ((S.days[k] && S.days[k].order.length > 0) || (k >= todayKey() && pendingFor(k).length > 0));
+        const planned = !has && ((S.days[k] && S.days[k].order.length > 0) || (k >= tk && pendingFor(k).length > 0));
         const rec = recs.get(k) || 0;
         if (has) { sessions++; nSets += byDay.get(k).length; }
         nRec += rec;
         const named = has && S.sessions[k];
-        const isToday = isCurrent && d === now.getDate();
+        const isToday = k === tk;
         const ng = named && GROUPS.get(named.main);
         grid.append(h('button', {
           type: 'button', class: 'day' + (has ? ' has' : '') + (rec ? ' rec' : '') + (planned ? ' planned' : '') + (isToday ? ' today' : '') + (k === sel ? ' sel' : '') + (ng ? ' named' : ''), text: String(d),
           style: ng ? { '--c': ng.color } : null,
           'aria-pressed': String(k === sel),
-          'aria-label': d + ' ' + fMonth.format(new Date(y, m, 1)) + (has ? T(', séance') : planned ? T(', séance prévue') : '') + (rec ? T(', record') : '') + (named ? ' : ' + sessionTitle(named) : ''),
+          'aria-label': d + ' ' + fMonth.format(keyDate(k)) + (has ? T(', séance') : planned ? T(', séance prévue') : '') + (rec ? T(', record') : '') + (named ? ' : ' + sessionTitle(named) : ''),
           onclick: () => select(k),
         }));
       }
       box.append(grid);
-      box.append(h('div', { class: 'cal-legend', 'aria-hidden': 'true' },
+      if (!week) box.append(h('div', { class: 'cal-legend', 'aria-hidden': 'true' },
         h('span', {}, h('i', { class: 'lg has' }), T('Séance')), h('span', {}, h('i', { class: 'lg rec' }), T('Record')),
         h('span', {}, h('i', { class: 'lg planned' }), T('Prévue')), h('span', {}, h('i', { class: 'lg today' }), T('Aujourd’hui'))));
-      box.append(h('div', { class: 'mstats' },
+      if (!week) box.append(h('div', { class: 'mstats' },
         h('div', {}, h('strong', { text: String(sessions) }), h('span', { text: sessions > 1 ? T('séances') : T('séance') })),
         h('div', {}, h('strong', { class: 'acc', text: String(nRec) }), h('span', { text: nRec > 1 ? T('records') : T('record') })),
         h('div', {}, h('strong', { text: String(nSets) }), h('span', { text: nSets > 1 ? T('séries') : T('série') }))));
-      // Le jour choisi : un résumé et le bouton pour ouvrir la séance.
       const sd = keyDate(sel);
-      if (sd.getFullYear() === y && sd.getMonth() === m) {
-        const ents = byDay.get(sel) || [];
-        const order = dayOrder(sel);
-        const s = S.sessions[sel];
-        const st = dayStats(ents);
-        box.append(h('section', { class: 'daycard' },
-          h('span', { class: 'kicker', text: dayLabel(sd) + (sel === todayKey() ? T(' · aujourd’hui') : '') }),
-          h('strong', { class: 'daycard-t', text: s ? sessionTitle(s) : ents.length ? T('Séance') : order.length ? T('Séance prévue') : T('Rien ce jour-là') }),
-          ents.length ? h('span', { class: 'daycard-s' }, plural(st.nEx, 'exercice', 'exercices') + ' · ' + plural(st.nSets, 'série', 'séries'),
-            recs.get(sel) ? h('b', { text: ' · ' + plural(recs.get(sel), 'record', 'records') }) : null)
-            : order.length ? h('span', { class: 'daycard-s', text: plural(order.length, 'exercice prévu', 'exercices prévus') }) : null,
-          h('button', { type: 'button', class: 'btn ' + (ents.length || order.length ? 'acc' : 'ghost') + ' wide', onclick: () => go('session', sel) },
-            ents.length || order.length ? T('Ouvrir la séance') : sel >= todayKey() ? T('Préparer ce jour') : T('Ajouter des séries ce jour-là'))));
+      if (week || (sd.getFullYear() === y && sd.getMonth() === m)) box.append(dayView(sel, recs.get(sel) || 0));
+    }
+    /* 0.8.7 (ticket 22, maquette 23) : la journée choisie tout de suite : exercices et séries (faites ou prévues)
+       de toutes ses séances, sans autre toucher. Toucher un exercice ouvre sa fiche. */
+    function dayView(key, rec) {
+      const tk = todayKey();
+      const ents = dayEntries(key);
+      const order = dayOrder(key);
+      const meta = S.days[key];
+      const groups = dayGroups(key);
+      const seances = groups.filter((g) => g.plan || g.named);
+      const sub = !order.length ? T('Journée vide')
+        : (ents.length ? (seances.length ? T('Journée') : T('Journée libre')) : T('Journée prévue')) + ' · ' + (seances.length === 1 ? seances[0].title
+          : (seances.length > 1 ? plural(seances.length, 'séance', 'séances') + ' · ' : '') + plural(order.length, 'exercice', 'exercices'));
+      const redo = ents.length > 0 && key < tk;   // journée passée avec des séries ; caché pour aujourd'hui (DECISIONS 0.8.7)
+      const out = h('section', { class: 'calday' + (redo ? ' redo' : ''), 'aria-label': T('Détail du {0}', dayLabel(keyDate(key))) },
+        h('h2', { class: 'calday-t', text: dayLabel(keyDate(key)) + (key === tk ? T(' · aujourd’hui') : '') }),
+        h('p', { class: 'calday-s' }, sub, rec ? h('b', { text: ' · ' + plural(rec, 'record', 'records') }) : null));
+      if (!order.length) {
+        out.append(h('div', { class: 'card calday-empty' }, h('p', { text: T('Rien de fait ni de prévu ce jour-là.') }),
+          key >= tk && S.plans.length ? h('button', { type: 'button', class: 'btn ghost', onclick: () => pickPlanFor(key, select) }, icon('folder'), T('Placer une séance'))
+            : h('button', { type: 'button', class: 'btn ghost', onclick: () => go('session', key) }, icon('plus'), key >= tk ? T('Préparer ce jour') : T('Ajouter des séries ce jour-là'))));
+        return out;
       }
+      if (!seances.length && ents.length) out.append(h('button', { type: 'button', class: 'btn ghost calday-name', onclick: () => sessionDialog(key, ents, render) }, icon('tag'), T('Nommer la séance')));
+      groups.forEach((g, gi) => {
+        if (seances.length) out.append(h('div', { class: 'calday-g', text: gi ? T('puis {0}', g.title) : g.title }));
+        for (const id of g.ids) {
+          const sets = ents.filter((e) => e.exerciseId === id);
+          const ex = getEx(id, sets[0] && sets[0].name);
+          const plan = meta && meta.plan[id];
+          const txt = sets.length ? sets.map(entryText).join(' · ')
+            : plan && plan.length ? T('À faire · ') + (plannedSame(plan) || plan.map(plannedText).join(' · ')) : T('À faire');
+          out.append(h('button', { type: 'button', class: 'card calday-ex', onclick: () => go('exercise', { id, day: key }) },
+            h('span', { class: 'calday-r' }, h('b', { text: dn(ex) }),
+              sets.length && plan && plan.length > sets.length ? h('span', { class: 'tag', text: T('{0} / {1}', sets.length, plan.length) }) : null),
+            h('span', { class: 'calday-l' + (sets.length ? '' : ' todo'), text: txt })));
+        }
+      });
+      // La page de la journée garde les modifications (séries, note, menu « … »).
+      out.append(h('button', { type: 'button', class: 'btn ghost wide', onclick: () => go('session', key) }, T('Ouvrir la journée')));
+      if (redo) out.append(h('div', { class: 'cal-redo' }, h('button', { type: 'button', class: 'btn acc wide big', onclick: () => redoDay(key) }, icon('copy'), T('Refaire aujourd’hui'))));
+      return out;
     }
     render();
     return wrap;
@@ -3492,6 +3844,7 @@
     const body = h('section', { class: 'daydetail tlmode', 'aria-label': T('Détail du {0}', dayLabel(keyDate(key))) });
     const isToday = key === todayKey();
     const render = refresh;
+    let linkMode = false;   // 0.8.7 (ticket 17) : « Lier des exercices » après coup
 
     function build() {
       body.textContent = '';
@@ -3502,7 +3855,8 @@
       const s0 = S.sessions[key];
       const top = groups.filter((g) => !g.loose);   // 0.8.3 : plusieurs séances : le titre est celle du haut
       const doneIds = new Set(entries.map((e) => e.exerciseId));
-      const k = order.filter((id) => doneIds.has(id)).length;
+      const skip = new Set((meta && meta.skip) || []);
+      const k = order.filter((id) => doneIds.has(id) && !skip.has(id)).length;   // un exercice passé n'est pas fait
       body.append(h('div', { class: 'sess-head' },
         h('div', { class: 'sess-top' }, h('span', { class: 'kicker acc', text: isToday ? T('Séance du jour') : dayLabel(keyDate(key)) }), dayMenu()),
         h('h1', { class: 'sess-title', text: top.length > 1 ? top[0].title : s0 ? sessionTitle(s0) : isToday ? T('Aujourd’hui') : dayLabel(keyDate(key)) }),
@@ -3534,11 +3888,39 @@
         }
         body.append(nameBox);
       }
+      if (linkMode && order.length) {
+        // Mode « Lier » : liaisons entre voisins d'une même séance ; les séries faites ne changent pas.
+        const setL = (l) => { const d = dayMeta(key, true); const v = pruneLinks(l, dayOrder(key)); if (v.length) d.links = v; else delete d.links;
+          // lier après coup ne rouvre pas la journée : un membre déjà fait sans séries prévues compte comme passé (une nouvelle série le remet dans la file)
+          const ents = dayEntries(key); v.flat().forEach((x) => { if (linkNoPlan(d, x) && ents.some((e) => e.exerciseId === x)) setSkip(key, x, true); });
+          saveUser(); build(); };
+        body.append(h('div', { class: 'lk-mode' }, h('strong', { text: T('Lier des exercices') }),
+          h('button', { type: 'button', class: 'btn primary', text: T('Terminé'), onclick: () => { linkMode = false; render(); } })));
+        for (const g of groups) {
+          if (groups.length > 1) body.append(h('h3', { class: 'grp-h' }, h('span', { class: 'grp-t', text: g.title })));
+          const list = h('div', { class: 'dlist' });
+          g.ids.forEach((id, i) => {
+            const n = entries.filter((e) => e.exerciseId === id).length;
+            const ex = getEx(id);
+            const l = linkOf(meta && meta.links, id);
+            list.append(h('div', { class: 'sitem' + (l ? ' lk' + (l[0] === id ? ' lk-first' : '') + (l[l.length - 1] === id ? ' lk-last' : '') : '') },
+              l && l[0] === id ? linkHead(l) : null,
+              h('article', { class: 'dcard' }, h('div', { class: 'dhead' }, thumb(ex),
+                h('div', { class: 'txt' }, h('div', { class: 'nm', text: dn(ex) }), h('div', { class: 'st', text: n ? plural(n, 'série', 'séries') : T('À faire') })))),
+              i < g.ids.length - 1 ? linkBar(meta && meta.links, g.ids, id, g.ids[i + 1], setL) : null));
+          });
+          body.append(list);
+        }
+        body.append(h('p', { class: 'hint', text: T('Les séries déjà faites ne changent pas : seul l’enchaînement est enregistré. Des exercices non voisins se lient après les avoir rapprochés.') }));
+        return;
+      }
       if (!order.length) {
-        body.append(h('p', { class: 'empty-note pad', text: isToday ? T('Rien de prévu aujourd’hui. Ajoute des exercices ou lance une de tes séances types.') : T('Aucun exercice ce jour-là.') }));
+        body.append(h('p', { class: 'empty-note pad', text: isToday ? T('Rien de prévu aujourd’hui. Ajoute des exercices ou place une de tes séances.') : T('Aucun exercice ce jour-là.') }));
       } else {
         const cur = currentTodo(key);
         const many = groups.length > 1;
+        const hop = S.lkHop && S.lkHop.to === cur ? takeHop(S.lkHop.from) : null;   // la carte en cours glisse (220 ms)
+        if (hop) toast(T('À toi : {0}', dn(getEx(hop.to))));
         groups.forEach((g, gi) => {
         const list = h('div', { class: 'dlist tl2' });
         let num = 0;
@@ -3550,31 +3932,46 @@
           const planAll = meta && meta.plan[id] ? meta.plan[id] : null;
           const state = id === cur ? 'now' : sets.length && !(planAll && sets.length < planAll.length) ? 'done' : 'todo';
           const same = planned ? plannedSame(planned) : null;   // 0.8.5 : « 3 × 10 · 80 kg » au lieu de 3 pastilles identiques
-          const status = sets.length ? plural(sets.length, 'série', 'séries') : planned ? T('À faire · ') + (same || plural(planned.length, 'série prévue', 'séries prévues')) : T('À faire');
+          const passed = state === 'todo' && skip.has(id);   // 0.8.7 : passé, encore à faire
+          const status = passed ? (planAll && planAll.length > sets.length ? plural(planAll.length - sets.length, 'série à faire', 'séries à faire') : T('À faire'))
+            : sets.length ? plural(sets.length, 'série', 'séries') : planned ? T('À faire · ') + (same || plural(planned.length, 'série prévue', 'séries prévues')) : T('À faire');
           const head = h('div', { class: 'dhead' },
             h('span', { class: 'handle', role: 'button', 'aria-label': T('Déplacer ') + dn(ex), title: T('Maintenir et glisser pour déplacer') }, icon('grip')),
             h('button', { type: 'button', class: 'open', onclick: () => go('exercise', { id, day: key }) }, thumb(ex, { zoom: true }),
-              h('div', { class: 'txt' }, h('div', { class: 'nm', text: dn(ex) }), h('div', { class: 'st' + (sets.length ? '' : ' todo'), text: status }))),
-            h('span', { class: 'chev' }, icon('right')));
+              h('div', { class: 'txt' }, h('div', { class: 'nm', text: dn(ex) }), h('div', { class: 'st' + (sets.length ? '' : ' todo') },
+                passed ? h('span', { class: 'tag-skip' }, icon('skip'), T('Passé')) : null, status)),
+              // 0.8.7 : flèche dans le bouton (à côté, elle ne répondait pas au toucher), comme le ticket 03.
+              h('span', { class: 'chev' }, icon('right'))));
           const node = h('span', { class: 'node ' + state, 'aria-hidden': 'true' }, state === 'done' ? icon('check') : String(num));
           const qv = state === 'now' && isToday ? plannedNext(key, id) : null;
-          const nowFoot = state === 'now' ? h('div', { class: 'now-foot' },
+          const nowFoot = state === 'now' ? h('div', { class: 'now-foot' }, linkPills(key, id),
             planAll && planAll.length ? h('div', { class: 'sdots', 'aria-label': T('{0} séries faites sur {1}', sets.length, planAll.length) },
               planAll.map((p, i) => h('i', { class: i < sets.length ? 'on' : '' })), h('span', { text: T('{0} / {1} séries', sets.length, planAll.length) })) : null,
             qv ? h('button', { type: 'button', class: 'btn acc wide big next qv', onclick: onceClick(() => quickValidate(key, id, render)) }, icon('check'),
               h('span', { class: 'nx' }, h('small', { text: T('Série {0} sur {1} · {2}', qv.n, qv.of, qv.text) }), h('b', { text: T('Valider la série') })))
-              : h('button', { type: 'button', class: 'btn acc wide', onclick: () => go('exercise', { id, day: key }) }, icon('play'), sets.length ? T('Continuer') : T('C’est parti'))) : null;
-          const qline = qs && qs.ex === id && S.entries.some((x) => x.id === qs.id) ? h('div', { class: 'saved-line', role: 'status' }, icon('check'), h('span', { text: qs.text }),
-            h('button', { type: 'button', class: 'undo', text: T('Annuler'), onclick: () => { S.entries = S.entries.filter((x) => x.id !== qs.id); saveUser(); render(); } })) : null;
+              : h('button', { type: 'button', class: 'btn acc wide', onclick: () => go('exercise', { id, day: key }) }, icon('play'), sets.length ? T('Continuer') : T('C’est parti')),
+            // 0.8.7 : passer, s'il reste un autre exercice à faire.
+            canPass(key, id) ? h('button', { type: 'button', class: 'linkbtn pass', onclick: () => passEx(key, id, render, render) },
+              h('span', { text: T('Passer à l’exercice suivant') }), icon('skip')) : null) : null;
+          const qe = qs && qs.ex === id ? S.entries.find((x) => x.id === qs.id) : null;
+          // 0.8.7 : pas de cases ici : toucher la ligne ouvre la fiche, cases remplies avec cette série.
+          const qline = qe ? h('div', { class: 'saved-line', role: 'status' }, ...savedRow(qs.text,
+            () => { S.entries = S.entries.filter((x) => x.id !== qs.id); saveUser(); render(); },
+            () => { if (!S.entries.includes(qe)) return false; S.copyFrom = qe; go('exercise', { id, day: key }); return true; })) : null;
           list.append(h('div', { class: 'sitem st-' + state, 'data-id': id }, node,
-            h('article', { class: 'dcard' + (sets.length ? '' : ' todo') + (state === 'now' ? ' now' : '') },
+            h('article', { class: 'dcard' + (sets.length ? '' : ' todo') + (state === 'now' ? ' now' : '') + (state === 'now' && hop ? ' lk-in' : '') + (passed ? ' skip' : '') + (linkOf(meta && meta.links, id) ? ' lk' : '') },
               swipeable(head, () => removeFromDay(id), T('Retirer ') + dn(ex) + T(' de la séance')),
               sets.map((e) => swipeable(h('button', { type: 'button', class: 'line-set', 'aria-label': T('Modifier la série ') + entryText(e), onclick: () => editEntry(e, render) },
                 h('span', { class: 'tm', text: fTime.format(e.ts) }), h('b', { text: entryText(e) }), e.c === 1 ? null : h('span', { class: 'tot', text: fmtNum(e.w * e.r) })),
                 () => deleteEntry(e, render), T('Supprimer la série'))),
               planned && !same ? h('div', { class: 'sets planned' }, planned.map((p) => h('span', { class: 'set', text: plannedText(p) }))) : null, qline, nowFoot)));
         }
-        sortable(list, (ids) => { const d = dayMeta(key, true); d.order = groups.flatMap((x) => (x === g ? ids : x.ids)); saveUser(); render(); });
+        sortable(list, (ids) => {
+          const d = dayMeta(key, true);
+          d.order = groups.flatMap((x) => (x === g ? keepBlocks(g.ids, ids, d.links) : x.ids));   // un exercice lié emmène sa liaison
+          if (d.links) d.links = pruneLinks(d.links, d.order);
+          saveUser(); render();
+        });
         if (many) {
           const gc = GROUPS.get(g.main);
           const k3 = g.ids.filter((id) => entries.some((e) => e.exerciseId === id)).length;
@@ -3586,9 +3983,9 @@
         body.append(h('p', { class: 'hint', text: T('Maintiens la poignée pour changer l’ordre. Glisse une ligne vers la gauche pour la supprimer.') }));
       }
       body.append(h('button', { type: 'button', class: 'btn ghost wide addex', onclick: () => go('library', { pick: 'day', id: key }) }, icon('plus'), T('Ajouter un exercice')));
-      // Rien de prévu : lancer une séance type reste en vue (sinon, c'est dans le « … »).
+      // Rien de prévu : placer une séance reste en vue (sinon, c'est dans le « … »).
       if (!order.length && key >= todayKey() && S.plans.length) {
-        body.append(h('button', { type: 'button', class: 'btn ghost wide', onclick: () => scheduleDialog({ date: key, onDone: (k) => (select ? select(k) : render()) }) }, icon('folder'), isToday ? T('Lancer ou programmer une séance type') : T('Prévoir une séance type')));
+        body.append(h('button', { type: 'button', class: 'btn ghost wide', onclick: () => pickPlanFor(key, (k) => (select ? select(k) : render())) }, icon('folder'), T('Placer une séance')));
       }
       const scs = S.schedules.filter((sc) => occurs(sc, key) && S.plans.some((p) => p.id === sc.plan));
       if (scs.length) {
@@ -3606,14 +4003,15 @@
     function dayMenu() {
       const entries = dayEntries(key);
       const order = dayOrder(key);
-      const doneIds = new Set(entries.map((e) => e.exerciseId));
+      const meta0 = S.days[key];
       const items = [
-        order.length && key >= todayKey() && S.plans.length ? { icon: 'folder', label: isToday ? T('Lancer ou programmer une séance type') : T('Prévoir une séance type'), run: () => scheduleDialog({ date: key, onDone: (k) => (select ? select(k) : render()) }) } : null,
+        order.length && key >= todayKey() && S.plans.length ? { icon: 'folder', label: T('Placer une séance'), run: () => pickPlanFor(key, (k) => (select ? select(k) : render())) } : null,
+        dayGroups(key).some((g) => g.ids.length > 1) ? { icon: 'link', label: T('Lier des exercices'), run: () => { linkMode = true; build(); window.scrollTo(0, 0); } } : null,
         entries.length && !isToday ? { icon: 'copy', label: T('Refaire cette séance aujourd’hui'), run: () => redoDay(key, select) } : null,
-        entries.length ? { icon: 'folder', label: T('Enregistrer comme séance type'), run: () => dayToPlan(key) } : null,
+        entries.length ? { icon: 'folder', label: T('Enregistrer comme séance'), run: () => dayToPlan(key) } : null,
         entries.length ? { icon: 'copy', label: T('Copier pour Strava'), run: () => copySummary(key) } : null,
         entries.length ? { icon: 'export', label: T('Exporter l’activité (fichier)'), run: () => exportActivity(key) } : null,
-        order.some((id) => !doneIds.has(id)) ? { icon: 'trash', danger: true, label: entries.length ? T('Retirer les exercices prévus non faits') : T('Retirer la séance prévue'), run: () => clearPlanned(key, render) } : null,
+        order.some((id) => meta0 && leftToDo(meta0, entries, id)) ? { icon: 'trash', danger: true, label: entries.length ? T('Retirer les exercices prévus non faits') : T('Retirer la séance prévue'), run: () => clearPlanned(key, render) } : null,
       ].filter(Boolean);
       if (!items.length) return null;
       return h('button', { type: 'button', class: 'iconbtn', 'aria-label': T('Autres actions de la séance'), onclick: () => actionSheet(isToday ? T('Séance du jour') : dayLabel(keyDate(key)), items) }, icon('dots', 'fill'));
@@ -3623,7 +4021,7 @@
       const old = S.days[key] ? JSON.parse(JSON.stringify(S.days[key])) : null;
       S.entries = S.entries.filter((e) => !(e.exerciseId === id && dayKey(e.ts) === key));
       const d = S.days[key];
-      if (d) { d.order = d.order.filter((x) => x !== id); delete d.plan[id]; }
+      if (d) { d.order = d.order.filter((x) => x !== id); delete d.plan[id]; dropFromLinks(d); }
       saveUser(); render();
       toast(removed.length ? T('Exercice et {0} supprimés', plural(removed.length, 'série', 'séries')) : T('Exercice retiré'), { ms: 6000,
         action: () => { S.entries.push(...removed); if (old) S.days[key] = old; saveUser(); render(); } });
@@ -3641,6 +4039,11 @@
     if (d) {
       d.order = d.order.filter((id) => done.has(id));
       for (const id of Object.keys(d.plan)) if (!done.has(id)) delete d.plan[id];
+      // 0.8.7 : séries prévues restantes (exercice commencé ou passé) retirées aussi ; plus d'exercice passé.
+      const ents = dayEntries(key);
+      for (const id of Object.keys(d.plan)) d.plan[id] = d.plan[id].slice(0, ents.filter((e) => e.exerciseId === id).length);
+      delete d.skip;
+      dropFromLinks(d);
       // Depuis l'accueil, la carte « Séance du jour » disparaît même si des séries sont déjà faites
       // (elles restent dans le calendrier et l'historique).
       if (fromHome) d.hidden = true;
@@ -3672,17 +4075,29 @@
     const tk = todayKey();
     const entries = dayEntries(key);
     const s = S.sessions[key];
+    // 0.8.7 (maquette 23) : ajoute à la journée d'aujourd'hui sans la remplacer ; « Annuler » retire l'ajout.
+    const had = dayOrder(tk).length > 0;
+    const oldD = S.days[tk] ? JSON.parse(JSON.stringify(S.days[tk])) : null;
+    const oldS = S.sessions[tk] ? JSON.parse(JSON.stringify(S.sessions[tk])) : null;
     startDay(tk, { name: s ? s.name : '', main: s ? s.main : '', sec: s ? s.sec : [],
-      items: dayOrder(key).map((id) => ({ ex: id, sets: doneSets(entries, id) })) });
+      items: dayOrder(key).map((id) => ({ ex: id, sets: doneSets(entries, id) })), links: S.days[key] && S.days[key].links });
     saveUser();
     if (select) select(tk); else go('session', tk);
-    toast(T('Séance recopiée pour aujourd’hui : ajuste les charges si besoin.'));
+    toast(had ? T('Ajouté à la journée d’aujourd’hui : ajuste les charges si besoin.') : T('Séance recopiée pour aujourd’hui : ajuste les charges si besoin.'), { ms: 6000, action: () => {
+      if (oldD) S.days[tk] = oldD; else delete S.days[tk];
+      if (oldS) S.sessions[tk] = oldS; else delete S.sessions[tk];
+      saveUser();
+      const top = S.stack[S.stack.length - 1];
+      if (top) render(top);
+    } });
   }
   function dayToPlan(key) {
     const entries = dayEntries(key);
     const s = S.sessions[key];
     const p = { id: uid(), name: s ? sessionTitle(s) : T('Séance du {0}', fDayShort.format(keyDate(key))), folder: '', main: s ? s.main : '', sec: s ? s.sec.slice() : [],
       items: dayOrder(key).map((id) => ({ ex: id, sets: doneSets(entries, id) })), created: Date.now(), last: key };
+    const lk = pruneLinks(S.days[key] && S.days[key].links, p.items.map((it) => it.ex));
+    if (lk.length) p.links = lk;
     S.planDraft = { p, isNew: true, base: planSig(emptyPlan()) };
     go('plan', p.id);
     toast(T('Vérifie la séance puis touche « Valider »'));
@@ -3829,10 +4244,12 @@
     close = openModal(box);
   }
 
-  /* ---------- page Séances : séances types (en dossiers) et séances réalisées ---------- */
+  /* ---------- page Mes séances : séances (en dossiers) et séances réalisées ---------- */
   const emptyPlan = () => ({ id: uid(), name: '', folder: '', main: '', sec: [], items: [], created: Date.now(), last: null });
   const clonePlan = (p) => JSON.parse(JSON.stringify(p));
-  const planSig = (p) => JSON.stringify([p.name.trim(), p.folder, p.main, [...p.sec].sort(), p.items.map((it) => [it.ex, it.sets.map((x) => [x.bw ? signedOrBlank(x.w) : numOrBlank(x.w), numOrBlank(x.r), x.dur === undefined ? null : durOrBlank(x.dur), x.bw ? 1 : 0])])]);
+  // Contrat 5 : links seulement s'il existe (une séance sans liaison garde sa signature 0.8.6).
+  const planSig = (p) => JSON.stringify([p.name.trim(), p.folder, p.main, [...p.sec].sort(), p.items.map((it) => [it.ex, it.sets.map((x) => [x.bw ? signedOrBlank(x.w) : numOrBlank(x.w), numOrBlank(x.r), x.dur === undefined ? null : durOrBlank(x.dur), x.bw ? 1 : 0])])]
+    .concat(p.links && p.links.length ? [p.links] : []));
   const planMissing = (p) => [!p.name.trim() ? T('un nom') : null, !p.items.length ? T('au moins un exercice') : null].filter(Boolean);
   const allFolders = () => [...new Set(S.folders.concat(S.plans.map((x) => x.folder)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
   /* « Créer une séance » : un brouillon, enregistré seulement avec « Valider ». */
@@ -3866,18 +4283,18 @@
     }
     return Math.max(1, Math.round(sec / 60));
   }
-  /* « Aujourd'hui » sur une séance type. Étirements / mobilité : ajoutés à ce qui est prévu. Musculation
+  /* « Aujourd'hui » sur une séance. Étirements / mobilité : ajoutés à ce qui est prévu. Musculation
      avec une autre séance déjà prévue : on demande quoi remplacer. Les exercices déjà commencés aujourd'hui
      ne sont jamais retirés. Avec plusieurs séances prévues (Jambes + Étirements, par exemple), on peut
      remplacer seulement la séance de musculation, ou tout ce qui est prévu. */
-  function startPlanToday(p) {
+  function startPlanOn(p, key, after) {
     if (!p.items.length) { toast(T('Ajoute au moins un exercice à cette séance.')); return; }
-    const tk = todayKey();
+    const tk = key || todayKey();   // 0.8.7 : n'importe quel jour (« Placer › Sur un jour »)
     materialize(tk);
     const d = S.days[tk];
     const done = new Set(dayEntries(tk).map((e) => e.exerciseId));
     const order = d && !d.hidden ? dayOrder(tk) : [];
-    // Ce qui est prévu et pas encore commencé, regroupé par séance type d'origine.
+    // Ce qui est prévu et pas encore commencé, regroupé par séance d'origine.
     const groups = [];
     const seen = new Set();
     for (const pid of (d && d.src) || []) {
@@ -3909,9 +4326,9 @@
       startDay(tk, p);
       const d2 = S.days[tk];
       if (at >= 0 && d2 && d2.src) { d2.src = d2.src.filter((id) => id !== p.id); d2.src.splice(Math.min(at, d2.src.length), 0, p.id); }
-      p.last = tk;
+      if (tk === todayKey()) p.last = tk;
       saveUser();
-      go('session', tk);
+      if (after) after(tk); else go('session', tk);
     };
     if (!groups.length || isStretchPlan(p)) { run(null); return; }
     const copyName = d && d.own === 'copy' && S.sessions[tk] ? sessionTitle(S.sessions[tk]) : null;
@@ -3922,7 +4339,9 @@
     bottomSheet((box, close) => {
       const opt = (ic, title, sub, remove) => h('button', { type: 'button', class: 'bs-item two', onclick: () => close(() => run(remove)) }, icon(ic),
         h('span', { class: 'bs-tt' }, h('b', { text: title }), sub ? h('small', { text: sub }) : null));
-      box.append(h('h2', { class: 'bs-title', text: groups.length > 1 ? T('Plusieurs séances sont prévues aujourd’hui') : T('Une séance est déjà prévue aujourd’hui') }),
+      const today = tk === todayKey();
+      box.append(h('h2', { class: 'bs-title', text: groups.length > 1 ? (today ? T('Plusieurs séances sont prévues aujourd’hui') : T('Plusieurs séances sont prévues ce jour-là'))
+        : today ? T('Une séance est déjà prévue aujourd’hui') : T('Une séance est déjà prévue ce jour-là') }),
         h('p', { class: 'bs-note', text: T('Prévu : {0}. Les exercices déjà commencés restent.', list(groups)) }));
       if (groups.length === 1) {
         box.append(opt('swap', T('Remplacer « {0} »', name(groups[0])), T('par « {0} »', planTitle(p)), groups));
@@ -3947,6 +4366,130 @@
     if (after) after(n);
     return n;
   }
+  /* 0.8.7 (ticket 20, maquette 08) : programme par questionnaire. 5 questions, un aperçu, puis Garder / Refaire / Quitter.
+     Rien n'est créé avant « Garder » : séances neuves (cleanPlans) dans un dossier neuf, jamais d'écrasement.
+     Générateur : js/programme.js (contrat docs/contrats/programme.md) ; effort et repos affichés, pas stockés. */
+  const PQ_GOALS = [['force', 'Force', 'Soulever plus lourd'], ['masse', 'Masse musculaire', 'Prendre du volume'],
+    ['endurance', 'Endurance musculaire', 'Tenir plus de répétitions'], ['forme', 'Forme générale', 'Rester actif et équilibré']];
+  const PQ_LEVELS = [['debutant', 'Débutant', 'Moins de 6 mois de pratique régulière'], ['intermediaire', 'Intermédiaire', '6 mois à 2 ans'], ['avance', 'Avancé', 'Plus de 2 ans']];
+  const PQ_EQUIP = [['pdc', 'Poids du corps'], ['halteres', 'Haltères'], ['barre', 'Barre'], ['machine', 'Machines'], ['poulie', 'Poulie'], ['kettlebell', 'Kettlebell'], ['elastique', 'Élastiques']];
+  const PQ_SPLIT = { full: 'corps entier à chaque séance', hautbas: 'haut du corps et bas du corps, deux fois', mixte: 'haut et bas du corps, puis poussée, tirage et jambes', ppl: 'poussée, tirage et jambes, deux fois' };
+  const PQ_SESS = { full: 'Corps entier', haut: 'Haut du corps', bas: 'Bas du corps', poussee: 'Poussée', tirage: 'Tirage', jambes: 'Jambes' };
+  const pqLabel = (list, k) => T((list.find((x) => x[0] === k) || [k, k])[1]);
+  const pqSess = (code) => { const [b, l] = code.split('-'); return T(PQ_SESS[b] || b) + (l ? ' ' + l.toUpperCase() : ''); };
+  function viewProg(arg, ui) {
+    const A = { goal: '', days: 0, equip: ['pdc'], level: '', minutes: null };
+    let step = 0; let prog = null;   // step 0 à 4 : questions ; 5 : aperçu
+    const wrap = h('main', { class: 'page prog pq' });
+    const body = wrap;
+    // Quitter l'aperçu (balayage, onglet) : on demande ; rien n'est créé.
+    S.guard = { dirty: () => step === 5, title: T('Quitter sans rien créer ?'), text: T('Le programme n’a pas été gardé. Aucune séance ne sera ajoutée.'),
+      yes: T('Garder'), no: T('Quitter'), save: async () => { keep(false); return true; } };
+    const quit = async () => {
+      if (step === 5 && !(await confirmDialog({ title: T('Quitter sans rien créer ?'), text: T('Le programme n’a pas été gardé. Aucune séance ne sera ajoutée.'), yes: T('Quitter'), no: T('Rester') }))) return;
+      S.guard = null; backNow();
+    };
+    const opt = (on, title, sub, pick) => h('button', { type: 'button', class: 'pq-opt' + (on ? ' on' : ''), role: 'radio', 'aria-checked': String(on), onclick: pick },
+      h('span', { class: 'bd' }, h('b', { text: title }), sub ? h('small', { text: sub }) : null), h('span', { class: 'rad', 'aria-hidden': 'true' }, on ? icon('check') : null));
+    const next = (ok, label) => h('button', { type: 'button', class: 'btn primary wide', text: label || T('Suivant'), disabled: !ok, onclick: () => { step++; paint(); } });
+    const back = () => h('button', { type: 'button', class: 'linkbtn', text: T('Retour'), onclick: () => { step--; paint(); } });
+    function paint() {
+      body.textContent = '';
+      window.scrollTo(0, 0);
+      if (step === 5) return preview();
+      body.append(h('header', { class: 'bar' }, h('button', { type: 'button', class: 'iconbtn', 'aria-label': T('Fermer'), onclick: quit }, icon('close')),
+        h('h1', { class: 'grow', text: T('Question {0} sur {1}', step + 1, 5) })),
+        h('div', { class: 'pq-prog', 'aria-hidden': 'true' }, [0, 1, 2, 3, 4].map((i) => h('i', { class: i <= step ? 'on' : '' }))));
+      const q = (title, sub) => body.append(h('h2', { class: 'pq-t', text: title }), h('p', { class: 'pq-sub', text: sub }));
+      const foot = h('div', { class: 'pq-foot' });
+      const pick = (k, v) => () => { A[k] = v; paint(); };
+      if (step === 0) {
+        q(T('Quel est ton objectif ?'), T('Un seul choix.'));
+        body.append(h('div', { class: 'pq-list', role: 'radiogroup' }, PQ_GOALS.map(([k, t, s]) => opt(A.goal === k, T(t), T(s), pick('goal', k)))));
+        foot.append(next(!!A.goal));
+      } else if (step === 1) {
+        q(T('Combien de jours par semaine ?'), T('Tu pourras toujours placer les séances où tu veux.'));
+        body.append(h('div', { class: 'pq-nums', role: 'radiogroup' }, [2, 3, 4, 5, 6].map((n) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(A.days === n), class: A.days === n ? 'on' : '', text: String(n), onclick: pick('days', n) }))));
+        // La répartition vient du générateur (catalogue vide : seul le code de répartition compte).
+        if (A.days) body.append(h('div', { class: 'card pq-split', text: T('{0} : {1}', plural(A.days, 'jour', 'jours'), T(PQ_SPLIT[WLProg.generate({ goal: 'forme', days: A.days, equip: [], level: 'debutant', minutes: null }, []).split] || '')) }));
+        foot.append(next(!!A.days), back());
+      } else if (step === 2) {
+        q(T('Quel matériel as-tu ?'), T('Coche tout ce qui est à ta disposition.'));
+        body.append(h('div', { class: 'pq-chips', role: 'group' }, PQ_EQUIP.map(([k, t]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(A.equip.includes(k)), text: T(t),
+          onclick: () => { A.equip = A.equip.includes(k) ? A.equip.filter((x) => x !== k) : A.equip.concat(k); paint(); } }))));
+        body.append(h('p', { class: 'pq-note' }, T('Rien de coché : le programme utilise le poids du corps seul.')));
+        foot.append(next(true), back());
+      } else if (step === 3) {
+        q(T('Quel est ton niveau ?'), T('Choisis le plus proche.'));
+        body.append(h('div', { class: 'pq-list', role: 'radiogroup' }, PQ_LEVELS.map(([k, t, s]) => opt(A.level === k, T(t), T(s), pick('level', k)))));
+        foot.append(next(!!A.level), back());
+      } else {
+        q(T('Combien de temps par séance ?'), T('Facultatif : on s’adapte au nombre d’exercices.'));
+        body.append(h('div', { class: 'pq-nums four', role: 'radiogroup' }, [30, 45, 60, 90].map((n) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(A.minutes === n), class: A.minutes === n ? 'on' : '',
+          onclick: () => { A.minutes = A.minutes === n ? null : n; paint(); } }, h('b', { text: String(n) }), h('small', { text: T('min') })))));
+        foot.append(h('button', { type: 'button', class: 'linkbtn', text: T('Passer cette question'), onclick: () => { A.minutes = null; build(); } }),
+          h('button', { type: 'button', class: 'btn primary wide', text: T('Voir le programme'), onclick: build }), back());
+      }
+      body.append(foot);
+    }
+    function build() {
+      // Catalogue de l'app, sans étirements ni cardio ; exercices tenus (gainage, chaise) : séries en durée.
+      const exs = S.exercises.filter((e) => !e.st && e.leaf !== 'cardio').map((e) => ({ id: e.id, leaf: e.leaf, eq: eqOf(e), hold: cardioKind(e) === 'hold' }));
+      prog = WLProg.generate({ goal: A.goal, days: A.days, equip: A.equip, level: A.level, minutes: A.minutes }, exs);
+      step = 5; paint();
+    }
+    function preview() {
+      const n = prog.sessions.length;
+      body.append(h('header', { class: 'bar' }, h('button', { type: 'button', class: 'iconbtn', 'aria-label': T('Fermer'), onclick: quit }, icon('close')),
+        h('h1', { class: 'grow', text: T('Ton programme') })),
+        h('div', { class: 'pq-head' }, h('h2', { text: [pqLabel(PQ_GOALS, A.goal), plural(A.days, 'jour', 'jours'), A.minutes ? A.minutes + ' ' + T('min') : ''].filter(Boolean).join(' · ') }),
+          h('p', { text: pqLabel(PQ_LEVELS, A.level) + ' · ' + (A.equip.length ? A.equip : ['pdc']).map((k) => pqLabel(PQ_EQUIP, k).toLocaleLowerCase(LOC())).join(', ') })));
+      // Matériel insuffisant, séance plus courte que la durée demandée : une ligne chacun.
+      for (const nt of prog.notes) {
+        const g = GROUPS.get(nt.group);
+        const txt = nt.code === 'groupe-remplace' ? T('Matériel insuffisant pour « {0} » : un autre exercice le remplace.', g ? g.label : nt.group)
+          : nt.code === 'groupe-omis' ? T('Matériel insuffisant pour « {0} » : groupe omis.', g ? g.label : nt.group)
+            : nt.code === 'duree-courte' ? T('{0} : environ {1} min, plus courte que la durée demandée.', pqSess(nt.session), nt.minutes) : '';
+        if (txt) body.append(h('p', { class: 'pq-note warn', text: txt }));
+      }
+      if (!n) body.append(h('p', { class: 'empty-note pad', text: T('Aucun exercice ne correspond à ce matériel.') }));
+      for (const s of prog.sessions) {
+        body.append(h('section', { class: 'pq-sc' },
+          h('div', { class: 'pq-r1' }, h('h3', { text: pqSess(s.code) }), h('span', { class: 'fpill', text: s.freq.days.map((d) => WD('long')[d]).join(', ') })),
+          s.items.map((it) => {
+            const st = it.sets[0];
+            return h('div', { class: 'pq-ex' }, h('b', { text: dn(getEx(it.ex)) }),
+              h('span', { text: [it.sets.length + T(' × ') + (st.dur !== undefined ? fmtDur(st.dur) : fmtNum(st.r)),
+                it.rpe != null ? T('effort {0} sur 10', fmtNum(it.rpe)) : '', T('repos {0}', fmtDur(it.rest))].filter(Boolean).join(' · ') }));
+          })));
+      }
+      body.append(h('p', { class: 'pq-note' }, T('Effort sur 10 : 10 = plus aucune répétition possible, 8 = il en resterait 2. Aucune charge imposée : choisis la tienne.')));
+      body.append(h('div', { class: 'pq-foot' }, h('div', { class: 'pq-two' },
+        h('button', { type: 'button', class: 'btn primary', text: T('Garder'), disabled: !n, onclick: () => keep(true) }),
+        h('button', { type: 'button', class: 'btn ghost', text: T('Refaire'), onclick: () => { step = 0; prog = null; paint(); } })),
+        h('button', { type: 'button', class: 'linkbtn', text: T('Quitter sans rien créer'), onclick: quit })));
+    }
+    /* « Garder » : un dossier neuf au nom du programme, des séances neuves ; rien d'existant n'est touché. */
+    function keep(leave) {
+      if (!prog || !prog.sessions.length) return;
+      const base = (pqLabel(PQ_GOALS, A.goal) + ' ' + plural(A.days, 'jour', 'jours') + ' · ' + fDayShort.format(new Date())).slice(0, 40);   // 40 : longueur max d'un nom de dossier (cleanFolders)
+      const taken = (f) => allFolders().some((x) => x.toLowerCase() === f.toLowerCase());
+      let folder = base; for (let i = 2; taken(folder); i++) folder = base.slice(0, 35) + ' (' + i + ')';
+      const sug = {};
+      const made = cleanPlans(prog.sessions.map((s) => { const id = uid(); sug[id] = s.freq;
+        return { id, name: pqSess(s.code), folder, main: s.main, sec: s.sec, items: s.items.map((it) => ({ ex: it.ex, sets: it.sets })), created: Date.now(), last: null }; }));
+      S.plans.push(...made); S.folders.push(folder);
+      S.suggest = Object.assign(S.suggest || {}, sug);   // fréquence suggérée : affichée dans « Mes séances », jamais placée ni stockée (contrat)
+      saveUser();
+      prog = null; step = 0; S.guard = null;
+      const prev = S.stack[S.stack.length - 2];
+      if (prev && prev.view === 'seances') prev.ui = Object.assign({}, prev.ui, { tab: 'plans', openF: ((prev.ui && prev.ui.openF) || []).concat(folder) });
+      toast(T('{0} dans « Mes séances »', plural(made.length, 'séance ajoutée', 'séances ajoutées')), { sticky: true, ms: 4000 });
+      if (leave) backNow();
+    }
+    paint();
+    return wrap;
+  }
   function viewSeances(arg, ui) {
     let tab = ui.tab || (arg && arg.tab) || (S.plans.length ? 'plans' : 'done');
     let filter = GROUPS.has(ui.filter) ? ui.filter : 'all';
@@ -3955,9 +4498,9 @@
     const openF = new Set(Array.isArray(ui.openF) ? ui.openF : []);
     S.getUI = () => ({ tab, filter, pfilter, openF: [...openF] });
     const wrap = h('main', { class: 'page seances' });
-    // « … » en haut à droite : exporter (toutes les séances types ou certaines) ou importer.
-    wrap.append(h('header', { class: 'bar' }, h('h1', { class: 'grow big', text: T('Séances') }),
-      h('button', { type: 'button', class: 'iconbtn', 'aria-label': T('Exporter ou importer des séances'), onclick: () => actionSheet(T('Séances types'), [
+    // « … » en haut à droite : exporter (toutes les séances ou certaines) ou importer.
+    wrap.append(h('header', { class: 'bar' }, h('h1', { class: 'grow big', text: T('Mes séances') }),
+      h('button', { type: 'button', class: 'iconbtn', 'aria-label': T('Exporter ou importer des séances'), onclick: () => actionSheet(T('Mes séances'), [
         S.plans.length ? { icon: 'export', label: T('Exporter des séances'), run: exportPlansSheet } : null,
         { icon: 'import', label: T('Importer des séances'), run: () => { const inp = wrap.querySelector('input[type=file]'); if (inp) inp.click(); } }].filter(Boolean)) }, icon('dots', 'fill'))));
     const tabBar = h('div', { class: 'tabs two', role: 'tablist' });
@@ -3969,7 +4512,7 @@
 
     function renderTabs() {
       tabBar.textContent = '';
-      [['plans', T('Mes séances')], ['done', T('Réalisées')]].forEach(([id, label]) => tabBar.append(h('button', { type: 'button', role: 'tab', class: 'tab',
+      [['plans', T('Séances')], ['done', T('Réalisées')]].forEach(([id, label]) => tabBar.append(h('button', { type: 'button', role: 'tab', class: 'tab',
         'aria-selected': String(tab === id), text: label, onclick: () => { if (tab !== id) { tab = id; render(); window.scrollTo(0, 0); } } })));
     }
 
@@ -3990,7 +4533,7 @@
     }
     function planMenu(p) {
       actionSheet(planTitle(p), [
-        { label: T('Programmer…'), icon: 'play', run: () => scheduleDialog({ plan: p, onDone: () => render() }) },
+        { label: T('Placer…'), icon: 'cal', run: () => placeSheet(p, (k) => (k ? go('session', k) : render())) },
         { label: T('Déplacer vers…'), icon: 'folder', run: () => moveMenu(p) },
         { label: T('Renommer'), icon: 'tag', run: async () => {
           const n = await promptDialog(T('Renommer la séance'), T('Nom de la séance'), p.name, 60);
@@ -4033,11 +4576,12 @@
     function renderPlans() {
       body.append(h('div', { class: 'plan-btns' },
         h('button', { type: 'button', class: 'btn primary wide', onclick: () => createPlan() }, icon('plus'), T(' Créer une séance')),
-        h('button', { type: 'button', class: 'newfolder', onclick: () => newFolder(() => render()) }, icon('folderplus'), h('span', { text: T('Nouveau dossier') }))));
+        h('button', { type: 'button', class: 'newfolder', onclick: () => newFolder(() => render()) }, icon('folderplus'), h('span', { text: T('Nouveau dossier') })),
+        h('button', { type: 'button', class: 'newfolder', onclick: () => go('prog') }, icon('list'), h('span', { text: T('Créer un programme') }))));
       body.append(plansIn);
       if (!S.plans.length && !allFolders().length) {
-        body.append(h('div', { class: 'card empty-card' }, h('strong', { text: T('Aucune séance type') }),
-          h('p', { text: T('Crée une séance (Push, Jambes…), ajoute ses exercices et, si tu veux, les séries et charges prévues. Range-la dans un dossier, puis lance-la le jour où tu la fais.') })));
+        body.append(h('div', { class: 'card empty-card' }, h('strong', { text: T('Aucune séance') }),
+          h('p', { text: T('Crée une séance (Push, Jambes…), ajoute ses exercices et, si tu veux, les séries et charges prévues. Range-la dans un dossier, puis place-la sur le jour où tu la fais.') })));
         return;
       }
       const works = (p, top) => topOf(p.main) === top || p.sec.some((id) => topOf(id) === top);
@@ -4079,8 +4623,12 @@
           h('div', { class: 'nm', text: planTitle(p) }),
           g ? h('div', { class: 'tags' }, tag(p.main, true)) : null,
           h('div', { class: 'meta' }, isStretchPlan(p) ? h('b', { class: 'pmin' }, icon('clock'), T('≈ {0} min', planMinutes(p))) : null,
-            (isStretchPlan(p) ? ' · ' : '') + plural(p.items.length, 'exercice', 'exercices') + (nSets && !isStretchPlan(p) ? ' · ' + plural(nSets, 'série prévue', 'séries prévues') : '') + (p.last ? ' · ' + T('faite {0}', ago(p.last)) : ''))),
-        h('button', { type: 'button', class: 'pgo', 'aria-label': T('Faire « {0} » aujourd’hui', planTitle(p)), onclick: () => startPlanToday(p) }, icon('play'), h('span', { text: T('Aujourd’hui') })),
+            (isStretchPlan(p) ? ' · ' : '') + plural(p.items.length, 'exercice', 'exercices') + (nSets && !isStretchPlan(p) ? ' · ' + plural(nSets, 'série prévue', 'séries prévues') : '') + (p.last ? ' · ' + T('faite {0}', ago(p.last)) : '')),
+          // 0.8.7 : chaque fréquence en pastille.
+          S.schedules.filter((sc) => sc.plan === p.id).map((sc) => h('span', { class: 'fpill', text: schedText(sc, true) })),
+          // Séance d'un programme gardé, pas encore placée : fréquence suggérée (ticket 20).
+          S.suggest && S.suggest[p.id] && !S.schedules.some((sc) => sc.plan === p.id) ? h('span', { class: 'fpill sug', text: T('Fréquence suggérée : {0}', schedText(S.suggest[p.id], true)) }) : null),
+        h('button', { type: 'button', class: 'pgo', 'aria-label': T('Placer « {0} »', planTitle(p)), onclick: () => placeSheet(p, (k) => (k ? go('session', k) : render())) }, icon('cal'), h('span', { text: T('Placer') })),
         h('button', { type: 'button', class: 'pmore', 'aria-label': T('Options de « {0} »', planTitle(p)), onclick: () => planMenu(p) }, icon('dots', 'fill')));
     }
     /* Glisser une séance (poignée) et la lâcher sur un autre dossier. */
@@ -4160,15 +4708,15 @@
     return wrap;
   }
 
-  /* ---------- une séance type ----------
+  /* ---------- une séance ----------
      On travaille sur un brouillon : rien n'est enregistré avant « Valider ». */
   function viewPlan(id, ui) {
     let d = S.planDraft && S.planDraft.p.id === id ? S.planDraft : null;
     if (!d) { const orig = S.plans.find((x) => x.id === id); if (orig) d = S.planDraft = { p: clonePlan(orig), isNew: false, base: planSig(orig) }; }
     const wrap = h('main', { class: 'page plan' });
     const valBtn = h('button', { type: 'button', class: 'btn primary okbtn valbtn' }, icon('check'), T(' Valider'));
-    wrap.append(h('header', { class: 'bar' }, backBtn(), h('h1', { class: 'grow', text: d && d.isNew ? T('Nouvelle séance') : T('Séance type') }), d ? valBtn : null, closeBtn()));
-    if (!d) { wrap.append(h('p', { class: 'empty-note', text: T('Cette séance type n’existe plus.') })); return wrap; }
+    wrap.append(h('header', { class: 'bar' }, backBtn(), h('h1', { class: 'grow', text: d && d.isNew ? T('Créer une séance') : T('Séance') }), d ? valBtn : null, closeBtn()));
+    if (!d) { wrap.append(h('p', { class: 'empty-note', text: T('Cette séance n’existe plus.') })); return wrap; }
     const p = d.p;
     const open = new Set(Array.isArray(ui.open) ? ui.open : []);
     S.getUI = () => ({ open: [...open] });
@@ -4185,9 +4733,13 @@
       return true;
     }
     valBtn.addEventListener('click', async () => {
+      const isNew = d.isNew;
       if (!(await validate())) return;
       S.guard = null; S.planDraft = null;
       if (prevView() === 'seances') backNow(); else replaceNow('seances', { tab: 'plans' }, 'back');
+      // 0.8.7 (P5) : séance créée : « Placer » proposé tout de suite ; Annuler laisse sur « Mes séances ».
+      const saved = isNew && S.plans.find((x) => x.id === p.id);
+      if (saved) setTimeout(() => placeSheet(saved, (k) => (k ? go('session', k) : rerender())), 350);
     });
     S.guard = {
       dirty, save: async () => { commitPlan(d); toast(T('Séance enregistrée')); S.planDraft = null; return true; },
@@ -4273,32 +4825,40 @@
       box.append(h('button', { type: 'button', class: 'textbtn', onclick: () => { const l = it.sets[it.sets.length - 1]; it.sets.push(hold ? { w: '', r: '', dur: l ? durOrBlank(l.dur) : '' } : l ? Object.assign({}, l) : { w: '', r: '' }); changed(); renderList(); } }, T('+ Ajouter une série')));
       return box;
     }
+    // 0.8.7 (ticket 16) : liaisons de la séance ; jamais de tableau vide écrit.
+    const setLinks = (l) => { const v = pruneLinks(l, p.items.map((it) => it.ex)); if (v.length) p.links = v; else delete p.links; changed(); renderList(); };
     function renderList() {
       listBox.textContent = '';
       if (!p.items.length) { listBox.append(h('p', { class: 'empty-note pad', text: T('Aucun exercice pour l’instant.') })); return; }
       const list = h('div', { class: 'dlist' });
-      p.items.forEach((it) => {
+      const ids = p.items.map((x) => x.ex);
+      p.items.forEach((it, k) => {
         const ex = getEx(it.ex);
         const n = it.sets.length;
         const isOpen = open.has(it.ex);
         const head = h('div', { class: 'dhead' },
           h('span', { class: 'handle', role: 'button', 'aria-label': T('Déplacer ') + dn(ex) }, icon('grip')),
           h('button', { type: 'button', class: 'open', 'aria-expanded': String(isOpen), onclick: () => { if (open.has(it.ex)) open.delete(it.ex); else open.add(it.ex); renderList(); } }, thumb(ex, { zoom: true }),
-            h('div', { class: 'txt' }, h('div', { class: 'nm', text: dn(ex) }), h('div', { class: 'st', text: n ? plural(n, 'série prévue', 'séries prévues') : T('Séries libres') }))),
-          h('span', { class: 'chev' + (isOpen ? ' up' : '') }, icon('down')));
-        list.append(h('div', { class: 'sitem', 'data-id': it.ex },
+            h('div', { class: 'txt' }, h('div', { class: 'nm', text: dn(ex) }), h('div', { class: 'st', text: n ? plural(n, 'série prévue', 'séries prévues') : T('Séries libres') })),
+            // 0.8.7 : flèche dans le bouton (à côté, elle ne répondait pas au toucher).
+            h('span', { class: 'chev' + (isOpen ? ' up' : '') }, icon('down'))));
+        const l = linkOf(p.links, it.ex);
+        list.append(h('div', { class: 'sitem' + (l ? ' lk' + (l[0] === it.ex ? ' lk-first' : '') + (l[l.length - 1] === it.ex ? ' lk-last' : '') : ''), 'data-id': it.ex },
+          l && l[0] === it.ex ? linkHead(l) : null,
           h('article', { class: 'dcard' }, swipeable(head, () => {
-            const i = p.items.indexOf(it);
-            p.items.splice(i, 1); changed(); renderList();
-            toast(T('Exercice retiré'), { ms: 6000, action: () => { p.items.splice(i, 0, it); changed(); renderList(); } });
-          }, T('Retirer ') + dn(ex)), isOpen ? setRows(it) : null)));
+            const i = p.items.indexOf(it); const oldLinks = p.links;
+            p.items.splice(i, 1); setLinks(p.links);   // liaison réduite ; moins de 2 : supprimée
+            toast(T('Exercice retiré'), { ms: 6000, action: () => { p.items.splice(i, 0, it); setLinks(oldLinks); } });
+          }, T('Retirer ') + dn(ex)), isOpen ? setRows(it) : null),
+          k < ids.length - 1 ? linkBar(p.links, ids, it.ex, ids[k + 1], setLinks) : null));
       });
-      sortable(list, (ids) => { p.items = ids.map((x) => p.items.find((it) => it.ex === x)).filter(Boolean); changed(); });
-      listBox.append(list, h('p', { class: 'hint', text: T('Touche un exercice pour prévoir ses séries. Poignée ═ : changer l’ordre. Glisser à gauche : retirer.') }));
+      sortable(list, (nids) => { const o = keepBlocks(ids, nids, p.links); p.items = o.map((x) => p.items.find((it) => it.ex === x)).filter(Boolean); setLinks(p.links); });
+      listBox.append(list, h('p', { class: 'hint', text: T('Touche un exercice pour prévoir ses séries. Poignée ═ : changer l’ordre. Glisser à gauche : retirer.') }),
+        ids.length > 1 ? h('p', { class: 'hint', text: T('Touche « Lier » entre deux exercices voisins pour les enchaîner pendant le repos (3 au plus).') }) : null);
     }
     renderList();
 
-    /* Programmations de cette séance type, chacune avec un bouton pour l'arrêter. */
+    /* Programmations de cette séance, chacune avec un bouton pour l'arrêter. */
     const schedBox = h('div', { class: 'schedlist' });
     function renderSched() {
       schedBox.textContent = '';
@@ -4306,7 +4866,8 @@
       if (!list.length) return;
       schedBox.append(h('p', { class: 'lbl', text: T('Programmée') }));
       for (const sc of list) {
-        schedBox.append(h('div', { class: 'schedrow' }, h('span', { text: schedText(sc) }),
+        schedBox.append(h('div', { class: 'schedrow' }, h('button', { type: 'button', class: 'linkbtn sched-t', text: schedText(sc),
+          onclick: () => { const saved = S.plans.find((x) => x.id === p.id); if (saved) freqDialog(saved, sc, () => renderSched()); } }),
           h('button', { type: 'button', class: 'iconbtn plain mini', 'aria-label': T('Arrêter cette programmation'), onclick: async () => {
             const ok = await confirmDialog({ title: T('Arrêter cette programmation ?'), text: T('Les dates à venir disparaissent du calendrier. Tes séries déjà faites restent.'), yes: T('Arrêter'), no: T('Annuler') });
             if (!ok) return;
@@ -4318,21 +4879,15 @@
       wrap.append(h('section', { class: 'sec plan-acts' },
         h('button', { type: 'button', class: 'btn ghost wide', onclick: async () => {
           if (dirty() && !(await validate())) return;
-          S.guard = null; S.planDraft = null;
           const saved = S.plans.find((x) => x.id === p.id);
-          if (saved) startPlanToday(saved);
-        } }, icon('play'), T(' Faire cette séance aujourd’hui')),
-        h('button', { type: 'button', class: 'btn ghost wide', onclick: async () => {
-          if (dirty() && !(await validate())) return;
-          const saved = S.plans.find((x) => x.id === p.id);
-          if (saved) scheduleDialog({ plan: saved, onDone: () => renderSched() });
-        } }, icon('folder'), T(' Programmer cette séance')),
+          if (saved) placeSheet(saved, (k) => { if (k) { S.guard = null; S.planDraft = null; go('session', k); } else renderSched(); });
+        } }, icon('cal'), T(' Placer cette séance')),
         schedBox,
-        h('button', { type: 'button', class: 'textbtn danger center', text: T('Supprimer cette séance type'), onclick: async () => {
+        h('button', { type: 'button', class: 'textbtn danger center', text: T('Supprimer cette séance'), onclick: async () => {
           const ok = await confirmDialog({ title: T('Supprimer « {0} » ?', planTitle(p)), text: T('Ses exercices prévus pas encore faits et sa programmation sont retirés du calendrier. Tes séries déjà faites restent.'), yes: T('Supprimer'), no: T('Annuler') });
           if (!ok) return;
           await removePlan(p);
-          S.guard = null; S.planDraft = null; backNow(); toast(T('Séance type supprimée'));
+          S.guard = null; S.planDraft = null; backNow(); toast(T('Séance supprimée'));
         } })));
       renderSched();
     }
@@ -4343,7 +4898,15 @@
      Seule l'adresse que tu as saisie dans Réglages est contactée : rien n'est écrit dans le code de
      l'app ni envoyé ailleurs. Le jeton de connexion reste sur ce téléphone (jamais exporté) et le mot
      de passe n'est pas enregistré. Un seul enregistrement par compte, qui contient toutes tes données. */
-  function loadNas() { try { const o = JSON.parse(localStorage.getItem(SYNC_KEY) || 'null'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+  function loadNas() {
+    try {
+      const o = JSON.parse(localStorage.getItem(SYNC_KEY) || 'null');
+      if (!o || typeof o !== 'object') return {};
+      // Contrat 5 (Q4) : un back corrompu (null, chaîne, nombre, tableau) ferait planter nasPush ; il est écarté.
+      if ('back' in o && (!o.back || typeof o.back !== 'object' || Array.isArray(o.back))) delete o.back;
+      return o;
+    } catch (e) { return {}; }
+  }
   let NAS = loadNas();   // { token, uid, at (date du jeton), base (données communes au téléphone et au NAS), auto, last, err }
   function saveNas() { try { localStorage.setItem(SYNC_KEY, JSON.stringify(NAS)); } catch (e) { /* ignoré */ } }
   const nasUrl = () => String(S.settings.nas.url || '').replace(/\/+$/, '');

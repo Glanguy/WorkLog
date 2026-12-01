@@ -1,5 +1,39 @@
 # WorkLog : historique des versions
 
+## 0.8.7
+**Séances plus simples**
+- Un seul mot : « Séance ». Tu la crées une fois, elle va dans « Mes séances », puis « Placer » la met sur un jour ou avec une fréquence.
+- Fréquence au choix : jours de la semaine, ou tous les N jours, N semaines ou N mois. « Placer » sur une séance déjà programmée permet de changer ou de retirer sa fréquence.
+
+**Exercices liés**
+- Lie 2 ou 3 exercices à la création d’une séance, ou après coup sur une journée : à la salle, l’app alterne A, B, A, B…
+
+**Pendant la séance**
+- Touche « Série x enregistrée » pour remplir les cases avec les mêmes valeurs.
+- « Passer » mène à l’exercice suivant ; les séries non faites restent à faire.
+- Tu peux faire une série en plus de celles prévues.
+
+**Créer un programme**
+- Dans « Mes séances », un questionnaire te propose un programme : objectif, jours disponibles, matériel, niveau et durée. L’app montre un aperçu, puis tu peux le garder, le refaire ou quitter. Les séances gardées vont dans un dossier neuf.
+
+**Calendrier**
+- Le jour touché dans le calendrier s’affiche tout de suite. Le bouton « Refaire aujourd’hui » reprend une séance passée.
+
+**Anglais**
+- La traduction anglaise est complétée.
+
+**Important pour la synchro**
+- Mets à jour tous les appareils synchronisés avant d’utiliser les fréquences libres et les exercices liés.
+
+**Nouvel exercice**
+- Chaise contre un mur, tenue en durée, avec son animation 3D.
+
+**Corrections**
+- La flèche qui déroule les séries prévues (création de séance) et la flèche de la page de la journée répondent à chaque toucher.
+- Exercices liés sans séries prévues : le dernier exercice peut être passé et la journée se termine. Lier après coup des exercices déjà faits ne rouvre plus la journée.
+- Squat aux haltères : les quadriceps sont le muscle principal.
+- Affichage plus net : plus de halos colorés, un point de couleur devant le nom des séances, page d’aide de la synchro en thème sombre.
+
 ## 0.8.6
 **Synchro avec le NAS plus sûre**
 - Une série validée pendant un envoi vers le NAS n’est plus perdue : elle part au NAS à la synchro suivante.
