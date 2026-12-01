@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deploiement.outputs.page_url }}
+      url: ${{ steps.deploiement.outputs.page_url || steps.deploiement2.outputs.page_url }}
     steps:
       # Toujours la dernière version de la branche : relancer une publication qui a échoué
       # ne refait pas le déballage déjà fait.
@@ -74,5 +74,14 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: .
+      # GitHub ne trouve parfois pas le paquet juste après l'envoi : on réessaie une fois, 1 minute plus tard,
+      # avec le même paquet (une relance manuelle en créerait un deuxième et échouerait).
       - id: deploiement
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - name: Attendre avant de réessayer
+        if: steps.deploiement.outcome == 'failure'
+        run: sleep 60
+      - id: deploiement2
+        if: steps.deploiement.outcome == 'failure'
         uses: actions/deploy-pages@v5
