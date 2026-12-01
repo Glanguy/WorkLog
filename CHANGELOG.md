@@ -1,5 +1,42 @@
 # WorkLog : historique des versions
 
+## 0.8.8
+**Une app plus simple**
+- La barre du bas a 4 onglets avec leur nom : Aujourd’hui, Séances, Exercices et Progrès. Elle ne cache plus le bas de la page.
+- Nouveau style, d’après les règles actuelles d’Apple : barre d’onglets flottante en verre, boutons en capsule, carte de saisie violette. Le logo reste en haut de l’accueil.
+
+**Aujourd’hui**
+- La page montre seulement ce qu’il faut faire maintenant : l’exercice en cours, puis chaque séance prévue sur sa propre ligne.
+- « Commencer » sur une séance, par exemple les étirements du soir, ouvre directement le premier mouvement.
+
+**Pendant la séance**
+- Un crayon « Modifier » sur chaque série enregistrée permet de la corriger ou de la supprimer.
+- Après « Valider », le message « Série enregistrée » propose « Annuler » pendant 5 secondes.
+- Si tu corriges une série d’aujourd’hui, les séries prévues qui restent et les cases préremplies prennent la nouvelle valeur.
+- Sur l’accueil, quand tu touches le poids ou les répétitions, la carte remonte : le clavier ne cache plus les chiffres.
+- La page de la séance montre une carte compacte par exercice (aperçu, nom, où tu en es) et un bouton « Reprendre » en bas.
+
+**Exercices liés**
+- Les exercices liés sont côte à côte, sur la même ligne, dans la séance et à la création.
+- Pour lier, glisse un exercice par sa poignée et lâche-le à gauche ou à droite d’un autre. Lâché au-dessus ou en dessous, il change seulement de place.
+- À la salle, l’app alterne : série 1 de A, série 1 de B, série 2 de A, et ainsi de suite.
+
+**Fiche d’un exercice**
+- L’animation est en grand tout en haut, puis la saisie, puis ta progression. Les muscles et la dernière séance sont repliés.
+
+**Séances**
+- « Créer une séance » est en haut de la page Séances.
+- La page montre « Mes séances » puis tes dossiers, une carte par séance avec sa fréquence ou le bouton « Placer ».
+- Pendant la création, la partie « Quand ? » permet de choisir un jour ou une fréquence (par exemple chaque lundi). Elle est facultative.
+
+**Progrès**
+- Une nouvelle page montre la tendance de chaque exercice sur 4 semaines : une flèche vers le haut si tu progresses. Touche la flèche pour voir le graphique.
+- Le calendrier, l’historique et les séances faites sont dans Progrès.
+- Dans le calendrier, toucher un jour ne fait plus bouger la page : les exercices du jour s’affichent dessous, comme dans la séance : aperçu, nom et séries faites.
+
+**Sauvegarde**
+- « Sauvegarder mes données » est maintenant en haut des Réglages (roue dentée), avec la date de ta dernière sauvegarde.
+
 ## 0.8.7
 **Séances plus simples**
 - Un seul mot : « Séance ». Tu la crées une fois, elle va dans « Mes séances », puis « Placer » la met sur un jour ou avec une fréquence.

@@ -917,15 +917,6 @@ canvas.m3d.thumb, .vis3d, .lb-media.sq:has(canvas) { background: var(--card2); }
 .calcbar .ck.eq { background: var(--acc); border-color: var(--acc); color: var(--on-acc); box-shadow: none; }
 
 /* ---------- barre du bas ---------- */
-.navpill { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 14px); transform: translateX(-50%); z-index: 40;
-  display: flex; align-items: center; gap: 6px; padding: 8px; border-radius: 999px; background: rgba(22, 22, 29, .92);
-  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); box-shadow: 0 0 0 1px var(--line), 0 16px 30px -14px #000; }
-.navpill .nv { width: 50px; height: 50px; border: 0; border-radius: 50%; background: transparent; color: var(--ink); display: grid; place-items: center; padding: 0; }
-.navpill .nv .ic { width: 23px; height: 23px; }
-.navpill .nv.on { background: var(--lav); color: var(--on-acc); }
-.navpill .nv.plus { width: 64px; height: 64px; margin: -16px 4px; background: var(--acc); color: var(--on-acc); box-shadow: 0 0 0 6px var(--paper); }
-.navpill .nv.plus .ic { width: 30px; height: 30px; stroke-width: 2.8; }
-.navpill .nv.plus:active { transform: scale(.95); }
 
 /* ---------- accueil ---------- */
 .home { gap: 14px; }
@@ -1197,30 +1188,22 @@ body, .wl-it, .qs-v, .field.calc { font-variant-numeric: normal; }
 @keyframes ios-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes ios-fadeout { to { opacity: 0; } }
 /* la barre du bas vit hors de la page : elle ne bouge pas pendant les transitions */
-.navpill { transition: transform .32s cubic-bezier(.32, .72, 0, 1), opacity .2s; }
-.navpill.off { transform: translate(-50%, 140%); opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) {
   #app.enter, #app.emerge, #app.rise, #app.fadein { animation: none; }
-  .navpill { transition: none; }
 }
 
 /* « liquid glass » : verre dépoli translucide, reflet en haut, bord lumineux fin */
-.iconbtn, .pill, .chip, .mini-chip, .btn.ghost, .seg, .tabs, .searchbox .clear, .calcbar .ck, .qs-b, .navpill, .grp-head .pill, .linkbtn.glass,
-.bs-item, .filterbtn, .fchip {
+/* 0.8.8 : verre seulement sur les commandes (boutons du haut) ; le contenu n en a plus. */
+.iconbtn {
   background: linear-gradient(180deg, rgba(255, 255, 255, .13), rgba(255, 255, 255, .04));
   -webkit-backdrop-filter: blur(20px) saturate(170%); backdrop-filter: blur(20px) saturate(170%);
   border: 1px solid rgba(255, 255, 255, .12);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 -1px 0 rgba(0, 0, 0, .25), 0 8px 24px -14px rgba(0, 0, 0, .9);
 }
-.navpill { background: linear-gradient(180deg, rgba(40, 40, 52, .72), rgba(22, 22, 29, .62)); border: 1px solid rgba(255, 255, 255, .14);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 18px 40px -16px #000; -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%); }
-.navpill .nv { background: transparent; border: 0; box-shadow: none; }
-.navpill .nv.on { background: linear-gradient(180deg, rgba(200, 192, 255, .95), rgba(160, 146, 255, .9)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6); }
-.navpill .nv.plus, .btn.acc, .btn.primary, .mtile.acc, .streak {
+.btn.acc, .btn.primary, .mtile.acc, .streak {
   background: linear-gradient(180deg, #F2FF6E 0%, #E6FF2B 45%, #D4EE12 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7), inset 0 -2px 0 rgba(0, 0, 0, .12);
 }
-.navpill .nv.plus { box-shadow: 0 0 0 6px var(--paper), inset 0 1px 0 rgba(255, 255, 255, .7); }
 .hero2, .mtile.vio, .dcard.now, .mchip.main, .tag.main {
   background: linear-gradient(160deg, #7457FF 0%, #5B3BFF 55%, #4A2BEB 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28);
@@ -1433,3 +1416,220 @@ body, .wl-it, .qs-v, .field.calc { font-variant-numeric: normal; }
 @keyframes lk-fade { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .dcard.lk-in { animation: lk-fade .22s linear; } }
 .quick .linkbtn.pass { justify-self: center; min-height: 44px; }
+
+/* ---------- 0.8.8 : simplification, style Liquid Glass (maquette .scratch/0.8.8/maquettes/v2.html, règles HIG actuelles) ----------
+   Hubot Sans partout. Verre seulement sur la couche des commandes (barre d'onglets, feuilles, barre de calcul) ;
+   le contenu reste en cartes sombres, une carte par ligne. La barre d'onglets flotte et ne cache jamais la dernière ligne. */
+:root { --sf: var(--font); --s1: #14141B; --ink2: #B4B4C4; --deep2: #4A2BEB;
+  --glass: rgba(16, 16, 24, .5); --glass-sheet: rgba(24, 24, 34, .84); --blur: blur(28px) saturate(180%);
+  --hl: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 0 0 1px rgba(255, 255, 255, .1), 0 10px 28px -8px rgba(0, 0, 0, .55); }
+
+/* Barre d'onglets flottante en verre (HIG Tab bars : « floats above content », fond Liquid Glass) */
+.tabbar { position: fixed; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 10px); z-index: 40; height: 62px; border-radius: 31px; padding: 4px;
+  display: grid; grid-template-columns: repeat(4, 1fr); background: var(--glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: var(--hl);
+  transition: transform .32s cubic-bezier(.32, .72, 0, 1), opacity .2s; }
+.tabbar.off { transform: translateY(140%); opacity: 0; pointer-events: none; }
+.tabbar .nv { min-height: 54px; border-radius: 27px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; background: transparent;
+  color: #C4C4D2; font: 600 11px/1 var(--font); padding: 0; transition: color .15s linear, background-color .2s; }
+.tabbar .nv .ic { width: 24px; height: 24px; }
+.tabbar .nv.on { color: var(--lav); background: rgba(255, 255, 255, .13); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18); }
+#app.has-nav { padding-bottom: calc(env(safe-area-inset-bottom) + 110px); }
+@media (prefers-reduced-motion: reduce) { .tabbar, .tabbar .nv { transition: none; } }
+@media (prefers-reduced-transparency: reduce) { .tabbar { background: #1C1C26; -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
+/* Accueil : logo, date */
+.today-date { margin: -6px 2px 4px; font: 500 15px var(--font); color: var(--ink2); text-transform: none; letter-spacing: 0; }
+.bar h1.big { font-size: 34px; font-weight: 800; letter-spacing: -.025em; }
+
+/* Titres de section et lignes : une carte par ligne */
+.sec-list { display: grid; gap: 10px; }
+.sec-h { margin: 14px 4px 0; font: 700 20px var(--font); letter-spacing: -.01em; color: var(--ink); }
+.group { display: grid; gap: 8px; }
+.group > .row, .group > .grow-row { border-radius: 22px; background: var(--s1); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
+.row { width: 100%; min-height: 56px; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 0; background: transparent; color: var(--ink);
+  font: 600 17px var(--font); text-align: left; }
+.row.tall { min-height: 68px; }
+.row > .ic { flex: none; width: 18px; height: 18px; color: #7A7A8E; }
+.row > .ic:first-child { color: var(--lav); width: 22px; height: 22px; }
+.row-t { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.row-t b { font-weight: 600; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.row-t span { font-size: 14px; font-weight: 400; color: var(--ink2); }
+.row .dot { flex: none; width: 40px; height: 40px; border-radius: 13px; background: color-mix(in srgb, var(--c, var(--lav)) 18%, transparent); position: relative; }
+.row .dot::after { content: ""; position: absolute; inset: 15px; border-radius: 50%; background: var(--c, var(--lav)); }
+.grow-row { display: flex; align-items: center; padding-right: 12px; }
+.grow-row > .row { flex: 1; min-width: 0; }
+.grow-row > .pill.vio { position: relative; flex: none; min-height: 44px; padding: 0 16px; border-radius: 22px; background: var(--deep); color: #fff; border: 0; box-shadow: none;
+  font: 700 14px var(--font); -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* Boutons : capsules, un seul principal (citron) par écran (HIG Buttons) */
+.btn { border-radius: 26px; }
+.btn.ghost { background: rgba(172, 160, 255, .16); color: var(--lav); border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* Aujourd'hui sans séance */
+.empty-today { display: grid; gap: 10px; padding: 18px 16px; border-radius: 28px; }
+.empty-today strong { font: 800 22px var(--font); letter-spacing: -.015em; }
+
+/* Carte de saisie : le violet de la marque dans la couche de contenu (HIG Branding) */
+.quick { background: linear-gradient(160deg, var(--deep) 0%, var(--deep2) 100%); border: 0; border-radius: 32px; padding: 16px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22); }
+.quick .kicker, .quick .kicker.acc, .quick .qh-sub, .quick-head > .ic { color: #EFEBFF; }
+.quick-head .thumb { background: rgba(255, 255, 255, .18); }
+.quick .qs-row { background: rgba(10, 10, 15, .32); border-radius: 28px; }
+.quick .qs-b { background: rgba(255, 255, 255, .16); border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; color: #fff; }
+.quick .linkbtn.pass { color: #EFEBFF; }
+.quick .saved-line { background: rgba(10, 10, 15, .28); border-radius: 22px; padding-left: 12px; }
+.quick .saved-line small { color: #EFEBFF; }
+
+/* Fiche exercice : visuel en grand, en premier */
+.ex-top.big { flex-direction: column; align-items: stretch; gap: 12px; }
+.ex-top.big .ex-thumb .thumb, .ex-top.big .ex-thumb .thumb.sq, .ex-top.big .ex-thumb canvas.m3d.thumb { width: 100%; height: 196px; border-radius: 28px; object-fit: contain; }
+.lbl .opt, h2 .opt { color: var(--lav); font-weight: 600; font-size: .85em; }
+
+/* Ligne « Série N enregistrée » : recopie (toucher) et crayon « Modifier » */
+.saved-line .editbtn { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border: 0; border-left: 1px solid rgba(255, 255, 255, .14);
+  background: transparent; color: var(--lav); font: 600 15px var(--font); }
+.quick .saved-line .editbtn { color: #fff; }
+.saved-line .editbtn .ic { width: 18px; height: 18px; color: currentColor; stroke-width: 2; }
+
+/* Contrôle segmenté en capsule */
+.seg.seg-full { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: 100%; height: 44px; padding: 3px; border-radius: 22px; margin-bottom: 14px;
+  background: rgba(255, 255, 255, .08); border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.seg.seg-full .segb { border-radius: 19px; font: 600 14px var(--font); color: var(--ink2); }
+.seg.seg-full .segb[aria-pressed="true"] { background: var(--deep); color: #fff; box-shadow: none; }
+
+/* Progrès */
+.prog-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+.trend { position: relative; flex: none; min-height: 44px; padding: 0 14px; border-radius: 22px; border: 0; font: 700 15px var(--font); background: rgba(255, 255, 255, .08); color: var(--ink2); }
+.trend.up { color: var(--acc); background: rgba(230, 255, 43, .12); }
+.trend.down { color: var(--danger); background: rgba(255, 107, 129, .14); }
+.trend.small { min-height: 0; padding: 4px 10px; border-radius: 16px; font-size: 13px; margin-left: 6px; }
+.progress .group { margin: 14px 0; }
+.progress .wipe { margin-top: 20px; }
+
+/* Feuilles en verre (HIG Sheets, Materials) */
+.dialog.sheet, .bsheet { background: var(--glass-sheet); -webkit-backdrop-filter: blur(40px) saturate(180%); backdrop-filter: blur(40px) saturate(180%); box-shadow: var(--hl); border-radius: 38px 38px 0 0; }
+@media (prefers-reduced-transparency: reduce) { .dialog.sheet, .bsheet { background: #1C1C26; -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
+/* Effet de bord de défilement sous la barre d'onglets (HIG Layout : pas de bandeau plein ; garantit le contraste du verre) */
+body:has(#app.has-nav)::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: calc(env(safe-area-inset-bottom) + 110px); z-index: 38; pointer-events: none;
+  background: linear-gradient(to bottom, rgba(10, 10, 15, 0) 0, rgba(10, 10, 15, .82) 33%); }
+
+/* Commandes en verre : boutons ronds du haut, barre de calcul. Le contenu (pastilles, filtres, segmentés) n'en a plus (HIG Materials). */
+.iconbtn { color: #fff; border: 0; background: rgba(16, 16, 24, .62); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: var(--hl); }
+.calcbar { border: 0; border-radius: 28px; padding: 6px; background: var(--glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: var(--hl); }
+.calcbar .ck { min-height: 44px; border-radius: 22px; background: rgba(255, 255, 255, .12); border: 0; box-shadow: none; color: #fff; }
+.calcbar .ck.eq { background: var(--acc); color: var(--on-acc); }
+.btn.acc, .btn.primary { background: var(--acc); color: var(--on-acc); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55); }
+.chip[aria-pressed="true"], .fchip[aria-pressed="true"], .mini-chip[aria-pressed="true"] { background: var(--deep); color: #fff; }
+.chip { border-radius: 22px; }
+.bsheet { margin: 0 8px 8px; border-radius: 38px; }
+
+/* Séances (maquette v2, écran C) : une carte par séance, pastille de couleur (poignée), fréquence ou « Placer » */
+.page.seances .plan-btns { display: grid; gap: 4px; margin-top: 4px; }
+.page.seances .plan-btns .linkbtn { justify-content: center; min-height: 44px; color: var(--lav); font-weight: 600; }
+.folders { display: grid; gap: 8px; margin-top: 0; }
+.pcards, .pcards.flat { display: grid; gap: 8px; padding: 0; }
+.pcard { display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 12px 6px 12px 14px; border-radius: 22px; background: var(--s1); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); overflow: visible; }
+.pcard .ptile { width: 40px; height: 40px; margin: 0; border-radius: 13px; flex: none; background: color-mix(in srgb, var(--c, var(--lav)) 18%, transparent); position: relative; cursor: grab; touch-action: none; }
+.pcard .ptile::after { content: ""; position: absolute; inset: 15px; border-radius: 50%; background: var(--c, var(--lav)); }
+.pcard .pmain { padding: 0; gap: 3px; }
+.pcard .pmain .nm { font: 600 17px/1.2 var(--font); letter-spacing: -.01em; }
+.pcard .pmain .meta { font-size: 14px; color: var(--ink2); }
+.pcard .fpill { flex: none; min-height: 32px; padding: 0 11px; border-radius: 16px; border: 0; background: rgba(255, 255, 255, .08); color: var(--ink); font: 600 13px var(--font); white-space: nowrap; }
+.pcard .fpill.sug { background: transparent; color: var(--ink2); padding: 0; min-height: 0; white-space: normal; }
+.pcard .pgo { flex: none; width: auto; min-height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: var(--deep); color: #fff; font: 700 14px var(--font); display: inline-flex; align-items: center; }
+.pcard .pmore { flex: none; width: 36px; min-height: 44px; border: 0; background: transparent; color: var(--ink2); }
+details.group.folder { background: var(--s1); border-radius: 22px; border: 0; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
+details.group.folder > summary { min-height: 56px; }
+details.group.folder .pcards { padding: 0 8px 8px; }
+details.group.folder .pcard { background: var(--s2, #1E1E28); }
+
+/* Création (écran C2) : champs en cartes, nom au-dessus de la valeur ; bouton fixe en bas */
+.page.plan .page-t { margin-top: 4px; }
+.stack { display: grid; gap: 8px; }
+.pform { margin: 12px 0 4px; }
+.fld { display: grid; gap: 2px; padding: 10px 16px; min-height: 64px; border-radius: 22px; background: var(--s1); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
+.fld > label { font-size: 13px; color: var(--ink2); }
+.fld .field, .fld select { width: 100%; min-height: 32px; padding: 0; border: 0; background: transparent; box-shadow: none; color: var(--ink); font: 600 17px var(--font); }
+.fld .field.big { font-size: 17px; }
+.page.plan .sec-h .opt, .sec-h .opt { font: 600 15px var(--font); color: var(--lav); }
+.page.plan .group .row { min-height: 56px; }
+.btn.acc.wide.fixed { position: fixed; left: 16px; right: 16px; width: auto; bottom: calc(env(safe-area-inset-bottom) + 12px); z-index: 39;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), 0 10px 28px -8px rgba(0, 0, 0, .7); }
+.btn.acc.wide.fixed[hidden] { display: none; }
+#app:not(.has-nav) { padding-bottom: calc(env(safe-area-inset-bottom) + 96px); }
+
+/* Feuille « Quand ? » (écrans C3, C4) */
+.dialog.sheet.when { gap: 14px; border-radius: 38px; padding: 10px 16px 22px; }
+.dialog.sheet.when .grab { justify-self: center; width: 36px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .3); }
+.dialog.sheet.when .shh { display: flex; justify-content: space-between; align-items: center; }
+.dialog.sheet.when .shh h2 { margin: 0; font: 800 22px var(--font); letter-spacing: -.015em; }
+.dialog.sheet.when .shh .opt { color: var(--lav); font: 600 15px var(--font); }
+.fq-panel { display: grid; gap: 12px; }
+.fq-panel .seg.seg-full { margin: 0; }
+.chips.wdays { flex-wrap: nowrap; gap: 3px; }
+.chips.wdays .chip { flex: 1; min-width: 0; padding: 0; justify-content: center; }
+.when .row.sm { min-height: 56px; border-radius: 22px; background: rgba(255, 255, 255, .07); box-shadow: none; }
+.when .row.sm .field, .when .rsel { width: auto; min-height: 36px; border: 0; background: transparent; color: #fff; font: 600 16px var(--font); text-align: right; padding: 0; }
+.when .fq-rows { display: grid; gap: 8px; }
+.when .fq-rows[hidden] { display: none; }
+.when .fq-sum { margin: 0 4px; font-size: 13px; color: var(--ink3, #9A9AAD); }
+.when .nodate { color: var(--ink2); min-height: 36px; justify-content: center; }
+.chip.datechip { position: relative; }
+.chip.datechip input { position: absolute; inset: 0; opacity: 0; width: 100%; }
+
+/* Jour du calendrier : aperçu de chaque exercice */
+.calday-ex { display: flex; align-items: center; gap: 12px; border-radius: 22px; }
+.calday-ex > .thumb { width: 52px; height: 52px; flex: none; margin: 0; border-radius: 14px; }
+.calday-ex .calday-r { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.calday-n { display: flex; align-items: center; gap: 8px; }
+.calday-n b { flex: 1; min-width: 0; }
+
+/* Page d'une séance (maquette v2, A3) et listes d'exercices : cartes compactes, exercices liés côte à côte */
+.lkgrid { display: grid; gap: 8px; margin: 12px 0; }
+.lkrow { display: grid; gap: 8px; }
+.lkrow.on { padding: 8px; border-radius: 26px; background: rgba(91, 59, 255, .14); box-shadow: inset 0 0 0 1px rgba(172, 160, 255, .35); }
+.lkrow-t { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 6px; border: 0; background: transparent; color: var(--lav); font: 700 13px var(--font); justify-self: start; }
+.lkrow-t .ic { width: 16px; height: 16px; }
+.lkcells { display: grid; gap: 8px; grid-template-columns: 1fr; }
+.lkcells.n2 { grid-template-columns: 1fr 1fr; }
+.lkcells.n3 { grid-template-columns: 1fr 1fr 1fr; }
+.lkcell { position: relative; min-width: 0; transition: box-shadow .15s; }
+.lkcell.dragging { z-index: 50; opacity: .92; box-shadow: 0 16px 34px -10px rgba(0, 0, 0, .8); transition: none; }
+.lkgrid.sorting .lkcell:not(.dragging) { transition: box-shadow .12s; }
+.lkcell.dz-left { box-shadow: -4px 0 0 var(--acc); }
+.lkcell.dz-right { box-shadow: 4px 0 0 var(--acc); }
+.lkcell.dz-before { box-shadow: 0 -4px 0 var(--lav); }
+.lkcell.dz-after { box-shadow: 0 4px 0 var(--lav); }
+.lkcell.dz-left::before, .lkcell.dz-right::before { content: attr(data-lk); position: absolute; top: -10px; z-index: 2; padding: 2px 8px; border-radius: 10px; background: var(--acc); color: var(--on-acc); font: 700 12px var(--font); }
+.lkcell.dz-left::before { left: 6px; } .lkcell.dz-right::before { right: 6px; }
+.xcard { display: flex; align-items: center; gap: 4px; min-height: 68px; padding: 8px 10px 8px 4px; border-radius: 22px; background: var(--s1); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
+.xcard.st-now { box-shadow: inset 0 0 0 1.5px rgba(230, 255, 43, .7); }
+.xcard.skip { opacity: .7; }
+.xcard .handle { flex: none; width: 28px; min-height: 44px; display: grid; place-items: center; color: #6E6E82; touch-action: none; cursor: grab; }
+.xcard .handle .ic { width: 18px; height: 18px; }
+.xopen { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: transparent; color: var(--ink); text-align: left; font: inherit; }
+.xopen .row-t b { font: 600 16px/1.2 var(--font); }
+.xopen .row-t span { font-size: 13.5px; color: var(--ink2); }
+.xvis { position: relative; flex: none; }
+.xvis .thumb { width: 48px; height: 48px; margin: 0; border-radius: 14px; }
+.xst { position: absolute; right: -4px; bottom: -4px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; box-shadow: 0 0 0 2px var(--s1); }
+.xst.done { background: var(--acc); color: var(--on-acc); }
+.xst.done .ic { width: 12px; height: 12px; stroke-width: 3.2; }
+.xst.now { background: var(--s1); box-shadow: inset 0 0 0 2px var(--acc), 0 0 0 2px var(--s1); }
+.xst.todo { display: none; }
+/* Côte à côte : carte en colonne (aperçu au-dessus du nom) */
+.lkcells.n2 .xcard, .lkcells.n3 .xcard { flex-direction: column; align-items: stretch; padding: 6px 8px 10px; }
+.lkcells.n2 .xcard .handle, .lkcells.n3 .xcard .handle { width: 100%; min-height: 28px; }
+.lkcells.n2 .xopen, .lkcells.n3 .xopen { flex-direction: column; align-items: flex-start; gap: 6px; }
+.lkcells.n2 .xvis .thumb, .lkcells.n3 .xvis .thumb { width: 56px; height: 56px; }
+.lkcells.n3 .xopen .row-t b { font-size: 14px; }
+.xbelow { padding: 10px 12px; border-radius: 22px; background: var(--s1); }
+.xbelow-t { margin: 0 0 6px; font: 700 14px var(--font); color: var(--lav); }
+.linkbtn.pass.center { display: flex; margin: 4px auto 0; }
+body.kb-open #app { padding-bottom: 60vh; }
+
+/* Calendrier : mêmes cartes compactes (aperçu, nom, séries faites) */
+.calday-ex { min-height: 68px; padding: 8px 12px; background: var(--s1); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); border: 0; }
+.calday-ex > .thumb { width: 48px; height: 48px; }
+.calday-n b { font: 600 16px/1.2 var(--font); }
+.calday-l { font-size: 13.5px; font-weight: 500; color: var(--ink2); line-height: 1.35; }
