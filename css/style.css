@@ -1633,3 +1633,59 @@ body.kb-open #app { padding-bottom: 60vh; }
 .calday-ex > .thumb { width: 48px; height: 48px; }
 .calday-n b { font: 600 16px/1.2 var(--font); }
 .calday-l { font-size: 13.5px; font-weight: 500; color: var(--ink2); line-height: 1.35; }
+/* 0.8.9 : boutons d'une section espacés du texte au-dessus (Réglages) */
+.sec > .hint + .btn, .sec > .btn + .btn { margin-top: 12px; }
+.sec > .btn.danger { background: rgba(255, 107, 129, .14); color: var(--danger); }
+/* 0.8.9 : pas de zoom au double toucher (les règles touch-action plus précises restent) */
+* { touch-action: manipulation; }
+/* 0.8.9 : touches de la calculatrice sans liseré, même après un toucher (focus) */
+.calcbar .ck, .calcbar .ck:focus, .calcbar .ck:focus-visible { border: 0; box-shadow: none; outline: none; }
+/* 0.8.9 : « 20 kg × 19 » et « 25 s » restent sur une ligne, dans le cadre */
+.saved-line .copyline .cl-t { min-width: 0; flex: 1; }
+.saved-line .copyline b { white-space: nowrap; overflow-wrap: normal; overflow: hidden; text-overflow: ellipsis; }
+.saved-line .copyline small { white-space: nowrap; }
+.quick .saved-line { padding-right: 0; overflow: hidden; }
+.quick .saved-line .editbtn { padding: 0 12px; }
+/* 0.8.9 : la pastille de fréquence revient à la ligne au lieu d'élargir la page */
+.pcard .fpill { flex: 0 1 auto; max-width: 42%; white-space: normal; text-align: center; line-height: 1.25; padding: 6px 11px; overflow-wrap: break-word; }
+/* 0.8.9 : création de séance — champ Nom à la taille du texte ; « Quand ? » dans le même cadre que les autres champs */
+.page.plan .fld .field.big { min-height: 32px; margin: 0; font-size: 17px; }
+.pform.pwhen { margin-top: 12px; }
+.fld.fld-btn { border: 0; width: 100%; text-align: left; color: var(--ink); font: inherit; align-content: center; }
+.fld-btn .fld-l { font-size: 13px; color: var(--ink2); }
+.fld-btn .fld-l .opt { font-size: 13px; }
+.fld-btn .fld-v { display: flex; align-items: center; gap: 10px; min-height: 32px; font: 600 17px var(--font); }
+.fld-btn .fld-v b { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.fld-btn .fld-v .ic { width: 20px; height: 20px; flex: none; color: var(--lav); }
+.fld-btn .fld-v .ic:last-child { color: var(--ink3, #9A9AAD); width: 16px; height: 16px; }
+/* 0.8.9 : feuille « Quand ? » — icône et texte de « Choisir une date » séparés ; libellé et date des lignes séparés */
+.chip.datechip { display: inline-flex; align-items: center; gap: 6px; }
+.when .row.sm { gap: 12px; padding-left: 16px; padding-right: 16px; }
+.fld-btn .fld-l .opt { color: var(--lav); font-weight: 600; }
+/* 0.8.9 : Progrès › Exercices — aperçu de l'exercice, progression à droite */
+.prog-ex { display: grid; gap: 8px; }
+.prog-ex > .grow-row { gap: 8px; padding-right: 0; }
+.prog-ex > .grow-row > .calday-ex { flex: 1; min-width: 0; }
+/* 0.8.9 : texte d'attente lisible (contraste 4,5) ; icône et texte du bouton rouge séparés */
+.field::placeholder, .search::placeholder, .note::placeholder, .gfield .ph { color: #8E8E9E; }
+.sec > .btn.danger { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+/* 0.8.9 : feuille « Quand ? » entière dans l'écran (3 prochaines dates, espacements resserrés) */
+.dialog.sheet.when { gap: 10px; padding-bottom: calc(env(safe-area-inset-bottom) + 14px); }
+.when .row.sm { min-height: 50px; }
+.when .nodate { min-height: 44px; }
+/* 0.8.9 : bouton Filtres aligné avec la barre de recherche (la marge passe sous la ligne) */
+.searchrow { margin-bottom: 12px; }
+.searchrow .search { margin-bottom: 0; }
+.bigboxes.one .big-in { text-align: center; }
+/* 0.8.9 : fiche exercice — animation en 4:3 (toujours pleine largeur) et cases de saisie resserrées : on voit qu'il y a la suite dessous */
+.vis3d canvas.m3d.big { aspect-ratio: 4 / 3; }
+.bigbox { min-height: 88px; padding: 10px 14px 12px; }
+/* 0.8.9 : aperçu du glisser — cadre en pointillés à la place où la carte va se poser (violet : déplacer, jaune : lier) */
+.lk-ph { min-height: 68px; border-radius: 22px; border: 2px dashed var(--lav); background: rgba(91, 59, 255, .1); }
+.lk-ph.link { border-color: var(--acc); background: rgba(230, 255, 43, .08); }
+.lkcell.dz-before, .lkcell.dz-after { box-shadow: none; }
+/* 0.8.9 : page Exercices entière au-dessus de la barre du bas (tuiles moins hautes) */
+.mtiles { gap: 8px; }
+.mtile { min-height: 82px; padding: 12px 14px; gap: 6px; }
+.dialog.sheet.when { gap: 8px; }
+.when .row.sm { min-height: 48px; }

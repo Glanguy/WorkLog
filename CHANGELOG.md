@@ -1,5 +1,27 @@
 # WorkLog : historique des versions
 
+## 0.8.9
+**Une app plus propre**
+- Récupérer une sauvegarde remplace maintenant les données de l’app au lieu de s’y ajouter. L’app demande confirmation avant.
+- Réglages : un nouveau bouton efface toutes les données de l’app. Tes fichiers de sauvegarde et tes réglages ne sont pas touchés.
+- Toucher deux fois l’écran ne zoome plus.
+- La carte En cours n’a plus de boutons + et − : touche le chiffre pour le taper.
+- Glisser le doigt sur la page range le clavier, sur tous les écrans.
+- Les touches de la calculatrice n’ont plus de liseré.
+- « Série enregistrée » : le poids et les répétitions, ou la durée, restent sur une seule ligne, bien dans le cadre.
+- « Passer à l’exercice suivant » marche depuis la carte En cours, même pour le dernier exercice. Un exercice passé ne revient plus sur l’accueil : tu le retrouves dans la séance du jour.
+- Séances : une fréquence longue revient à la ligne au lieu d’élargir la page. La page tient dans l’écran et la barre du bas reste à sa place.
+- Création d’une séance : le dossier est facultatif (« Sans dossier » au départ), le champ du nom a la bonne hauteur, et « Quand ? » a le même cadre que les autres champs.
+- Le bouton « Enregistrer la séance » ne disparaît plus quand tu fermes « Quand ? » sans choisir de date.
+- La fenêtre « Quand ? » tient entière dans l’écran, et « Choisir une date » n’est plus collé à son icône.
+- En déplaçant un exercice, un cadre en pointillés montre où il va se poser et les autres se décalent : violet pour le déplacer, jaune pour le lier.
+- Exercices : toute la page tient au-dessus de la barre du bas, et le bouton des filtres est aligné avec la recherche.
+- Fiche d’un exercice : l’animation est un peu moins haute et les cases de saisie plus serrées, pour voir la suite dessous. La durée tapée est centrée.
+- Progrès s’ouvre sur le calendrier. L’onglet Exercices montre l’aperçu de chaque exercice, avec sa progression à droite.
+- Réglages : le bouton « Sauvegarder mes données » n’est plus collé au texte.
+- La barre du bas ne remonte plus après un changement de langue ou la fermeture du clavier.
+- Tout est vérifié aussi en anglais.
+
 ## 0.8.8
 **Une app plus simple**
 - La barre du bas a 4 onglets avec leur nom : Aujourd’hui, Séances, Exercices et Progrès. Elle ne cache plus le bas de la page.

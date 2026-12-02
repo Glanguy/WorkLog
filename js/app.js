@@ -14,7 +14,7 @@
   const BACKUP_KEY = 'worklog.backup.v1';
   const ARCHIVE_KEY = 'worklog.archive.v1';
   const DATA_V = 2;
-  const APP_VERSION = '0.8.8';
+  const APP_VERSION = '0.8.9';
   const SYNC_KEY = 'worklog.sync.v1';   // connexion au NAS : jeton et suivi, gardés sur ce téléphone uniquement
   const LANG_KEY = 'worklog.lang';
   const NS = 'http://www.w3.org/2000/svg';
@@ -666,6 +666,13 @@
     S.entries = []; S.sessions = {}; S.days = {}; S.gone.wipe = Date.now();
     return saveUser();
   }
+  /* 0.8.9 : « Effacer toutes les données » et import d'une sauvegarde complète (qui remplace) : tout ce qui a été rempli,
+     sauf les réglages (langue, poids du corps, NAS). Les fichiers de sauvegarde ne sont pas touchés. */
+  function clearUserData() {
+    S.entries = []; S.favs = new Set(); S.sessions = {}; S.days = {}; S.notes = {};
+    S.plans = []; S.folders = []; S.schedules = []; S.gone.wipe = Date.now();
+  }
+  const hasUserData = () => !!(S.entries.length || S.favs.size || S.plans.length || Object.keys(S.sessions).length || Object.keys(S.days).length || Object.keys(S.notes).length);
 
   /* Tout ce que l'utilisateur a rempli : séries, favoris, noms de journées, notes, séances, dossiers,
      programmations et réglages. C'est aussi le contenu de l'export complet et de la synchronisation. */
@@ -1446,22 +1453,21 @@
     leave(() => { if (!top || top.view === 'home') goNow(view, null, 'fade'); else { snapshot(); replaceNow(view, null, 'fade'); } });
   }
   /* Exercice à faire maintenant dans la séance du jour : le premier de la liste qui n'a pas encore
-     de série, ou dont il reste des séries prévues. 0.8.7 : sauf les exercices passés ; s'il ne reste
-     qu'eux, le premier d'entre eux. */
+     de série, ou dont il reste des séries prévues. 0.8.7 : sauf les exercices passés (0.8.9 : même s'il ne reste
+     qu'eux : rien). */
   function currentTodo(key) {
     const k = key || todayKey();
     const d = S.days[k];
     if (!d || d.hidden) return null;
     const ents = dayEntries(k);
-    let skipped = null;
     for (const id of dayFlow(k)) {
       if (!stillToDo(d, ents, id)) continue;
-      if (d.skip && d.skip.includes(id)) { if (!skipped) skipped = id; continue; }
+      if (d.skip && d.skip.includes(id)) continue;   // 0.8.9 : un exercice passé ne revient plus à l'accueil (il reste dans la séance du jour)
       // 0.8.7 (ticket 18) : exercices liés : l'exercice en cours alterne dans la liaison.
       const l = linkOf(d.links, id);
       return (l && linkPick(d, ents, l)) || id;
     }
-    return skipped;
+    return null;
   }
   /* Dans une liaison : parmi les membres non passés, présents au catalogue et pas terminés, celui qui a le moins
      de séries faites (séries en plus comprises) ; à égalité, le premier. Un membre sans séries prévues reste dans
@@ -1509,8 +1515,7 @@
     const d = S.days[key];
     if (!d || d.hidden || !d.order.includes(id)) return false;
     const ents = dayEntries(key);
-    return stillToDo(d, ents, id) && (dayOrder(key).some((x) => x !== id && stillToDo(d, ents, x) && !(d.skip && d.skip.includes(x)))
-      || (linkNoPlan(d, id) && ents.some((e) => e.exerciseId === id)));
+    return stillToDo(d, ents, id) && !(d.skip && d.skip.includes(id));   // 0.8.9 : même le dernier exercice peut être passé
   }
   /* « Passer à l'exercice suivant » : l'exercice reste à faire ; « Annuler » le remet dans la file. */
   function passEx(key, id, after, undone) {
@@ -1555,6 +1560,8 @@
      Glisser une carte par sa poignée : lâchée sur le bord gauche ou droit d'une autre carte, elle s'y lie
      (3 au plus) ; lâchée sur le haut ou le bas, elle change de place et quitte sa liaison. Pendant le glisser,
      la carte suit le doigt et la carte visée montre où elle va se poser.
+     0.8.9 (demande du propriétaire) : aperçu en direct, un cadre en pointillés prend la place où la carte va se poser
+     et les autres cartes se décalent : violet = déplacer (nouvelle ligne), jaune = lier (dans la ligne de l'autre).
      card(id, inRow) : élément avec une .handle ; below(id) : élément pleine largeur sous la ligne (ou null) ;
      between(a, b) : élément entre deux lignes (ou null) ; unlink(l) : délier toute une liaison. */
   function linkGrid(ids, links, opts) {
@@ -1584,23 +1591,46 @@
     box.querySelectorAll('.lkcell').forEach((cell) => {
       const hd = cell.querySelector('.handle');
       if (!hd) return;
-      let sx = 0; let sy = 0; let s0 = 0; let tgt = null; let zone = '';
+      let sx = 0; let sy = 0; let tgt = null; let zone = ''; let ph = null; let phRow = null;
       const clear = () => { if (tgt) tgt.classList.remove('dz-left', 'dz-right', 'dz-before', 'dz-after'); tgt = null; zone = ''; };
+      // Nombre de colonnes de chaque ligne d'après ce qui y occupe une place (la carte tenue n'en occupe plus).
+      const recount = (all) => box.querySelectorAll('.lkcells').forEach((c) => { const n = [...c.children].filter((x) => all || x !== cell).length; c.className = 'lkcells n' + Math.max(1, n); });
+      const placePh = (t, z) => {
+        if (phRow) { phRow.remove(); phRow = null; }
+        if (!t) { ph.remove(); recount(); return; }
+        const full = tgtFull(t);
+        ph.className = 'lk-ph ' + (z === 'left' || z === 'right' ? 'link' : 'move');
+        if (z === 'left' || z === 'right') { if (full) ph.remove(); else t.parentNode.insertBefore(ph, z === 'left' ? t : t.nextSibling); }
+        else { const row = t.closest('.lkrow'); phRow = h('div', { class: 'lkrow lk-phrow' }, h('div', { class: 'lkcells n1' }, ph)); row.parentNode.insertBefore(phRow, z === 'before' ? row : row.nextSibling); }
+        recount();
+      };
+      const tgtFull = (t) => [...t.parentNode.children].filter((x) => x !== cell && x !== ph).length >= 3;
       dragTrack(hd, {
-        start: (cx, cy) => { sx = cx; sy = cy; s0 = window.scrollY; cell.classList.add('dragging'); box.classList.add('sorting'); },
+        start: (cx, cy) => {
+          sx = cx; sy = cy;
+          const r = cell.getBoundingClientRect();
+          ph = h('div', { class: 'lk-ph move', style: { minHeight: Math.round(r.height) + 'px' } });
+          cell.parentNode.insertBefore(ph, cell);
+          Object.assign(cell.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', margin: '0' });
+          cell.classList.add('dragging'); box.classList.add('sorting');
+        },
         move: (cx, cy) => {
-          cell.style.transform = 'translate(' + (cx - sx) + 'px,' + (cy - sy + window.scrollY - s0) + 'px)';
+          cell.style.transform = 'translate(' + (cx - sx) + 'px,' + (cy - sy) + 'px)';
           cell.style.pointerEvents = 'none';
           const el = document.elementFromPoint(cx, cy);
+          if (el && el.closest('.lk-ph, .lk-phrow')) return;   // sur l'aperçu : on garde la place montrée (pas de va-et-vient)
           const t = el && el.closest('.lkcell');
-          clear();
-          if (!t || t === cell || !box.contains(t)) return;
+          if (!t || t === cell || !box.contains(t)) { if (tgt) { clear(); placePh(null); } return; }
           const r = t.getBoundingClientRect(); const rx = (cx - r.left) / r.width;
-          zone = rx < 0.3 ? 'left' : rx > 0.7 ? 'right' : cy < r.top + r.height / 2 ? 'before' : 'after';
-          tgt = t; t.classList.add('dz-' + zone);
+          const z = rx < 0.3 ? 'left' : rx > 0.7 ? 'right' : cy < r.top + r.height / 2 ? 'before' : 'after';
+          if (t === tgt && z === zone) return;
+          clear(); zone = z; tgt = t; t.classList.add('dz-' + zone);
+          placePh(t, z);
         },
         end: () => {
-          cell.style.transform = ''; cell.style.pointerEvents = ''; cell.classList.remove('dragging'); box.classList.remove('sorting');
+          cell.style.transform = ''; cell.style.pointerEvents = ''; ['position', 'left', 'top', 'width', 'height', 'margin'].forEach((k) => { cell.style[k] = ''; });
+          cell.classList.remove('dragging'); box.classList.remove('sorting');
+          if (ph) ph.remove(); if (phRow) phRow.remove(); ph = null; phRow = null; recount(true);
           if (!tgt) return;
           const id = cell.dataset.id; const to = tgt.dataset.id; const z = zone;
           clear();
@@ -1831,11 +1861,12 @@
     toast(T('Série enregistrée'), { action: undo, ms: 5000, sticky: true });
     const edit = e ? h('button', { type: 'button', class: 'editbtn', 'aria-label': T('Modifier la série ') + entryText(e),
       onclick: () => { if (S.entries.includes(e)) editEntry(e, afterEdit); } }, icon('edit'), h('span', { text: T('Modifier') })) : null;
-    if (!copy) return [icon('check'), h('span', { text }), edit];
+    const cut = text.indexOf(' · ');   // « Série 2 enregistrée » en petit, « 80 kg × 10 » ou « 25 s » en grand, sur une ligne
+    const lines = h('span', { class: 'cl-t' }, h('small', {}, icon('check'), cut < 0 ? text : text.slice(0, cut)), cut < 0 ? null : h('b', { text: text.slice(cut + 3) }));
+    if (!copy) return [h('span', { class: 'copyline' }, lines), edit];
     const go = h('span', { class: 'go' }, icon('copy'));
-    const cut = text.indexOf(' · ');   // « Série 2 enregistrée » en petit, « 80 kg × 10 » en grand
     return [h('button', { type: 'button', class: 'copyline', 'aria-label': T('Recopier la série ') + text, onclick: () => { if (copy()) go.replaceChildren(h('span', { text: T('Recopié · à valider') })); } },
-      h('span', { class: 'cl-t' }, h('small', {}, icon('check'), cut < 0 ? text : text.slice(0, cut)), cut < 0 ? null : h('b', { text: text.slice(cut + 3) })), go), edit];
+      lines, go), edit];
   }
   /* Carte « À faire maintenant » / « Reprendre » : − / + sur le poids et les répétitions, puis « Valider ». */
   function quickCard(ex, isTodo, after) {
@@ -1906,12 +1937,8 @@
         inp.addEventListener('blur', () => setTimeout(finish, 0));
         inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
       });
-      const btn = (d, ic, l) => h('button', { type: 'button', class: 'qs-b', 'aria-label': l, onclick: () => {
-        const nv = r2(v[key] + d * inc);
-        if (key === 'r' ? nv >= 1 : (v.bw || nv > 0)) { v[key] = nv; paint(); }
-      } }, icon(ic));
       paint(); out[key] = paint;
-      return h('div', { class: 'qs' }, h('span', { class: 'kicker', text: label }), h('div', { class: 'qs-row' }, btn(-1, 'minus', T('Moins')), val, btn(1, 'plus', T('Plus'))));
+      return h('div', { class: 'qs' }, h('span', { class: 'kicker', text: label }), h('div', { class: 'qs-row' }, val));
     };
     card.append(h('div', { class: 'qs-wrap' },
       stepper('w', v.bw ? T('Lest (kg)') : T('Poids (kg)'), step, (x) => (v.bw ? (x > 0 ? '+' : x < 0 ? '−' : '') + fmtNum(Math.abs(x)) : fmtNum(x))),
@@ -2004,6 +2031,8 @@
     // Champs du cardio et des exercices tenus
     const nIn = (label) => h('input', { class: 'field big-in', type: 'text', inputmode: 'numeric', autocomplete: 'off', enterkeyhint: 'done', 'aria-label': label });
     const mIn = kind ? nIn(kind === 'hold' ? T('Durée en secondes') : T('Durée : minutes')) : null;
+    // 0.8.9 : durée tenue centrée : le champ prend la largeur de son nombre, l'ensemble « 45 s » est centré.
+    if (kind === 'hold') { const fit = () => { mIn.style.width = (Math.max(1, (mIn.value || mIn.placeholder || '').length) + 0.4) + 'ch'; }; mIn.fit = fit; mIn.addEventListener('input', fit); setTimeout(fit, 0); S.cleanups.push(() => mIn.removeEventListener('input', fit)); }
     const sIn = kind && kind !== 'hold' ? nIn(T('Durée : secondes')) : null;
     const kIns = {};
     for (const k of KF) kIns[k] = h('input', { class: 'field', type: 'text', inputmode: 'decimal', autocomplete: 'off', enterkeyhint: 'done', placeholder: CFIELD[k].ph, 'aria-label': CFIELD[k].label });
@@ -2013,7 +2042,7 @@
       inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (a[i + 1]) a[i + 1].focus(); else inp.blur(); } });
     });
     const fillK = () => {
-      if (kind === 'hold') mIn.value = fmtIn(v.dur);
+      if (kind === 'hold') { mIn.value = fmtIn(v.dur); if (mIn.fit) mIn.fit(); }
       else { mIn.value = String(Math.floor(v.dur / 60)); sIn.value = v.dur % 60 ? String(Math.round(v.dur % 60)) : ''; }
       for (const k of KF) kIns[k].value = fin(v[k]) ? fmtIn(v[k]) : '';
     };
@@ -3373,6 +3402,12 @@
     try {
       const d = await readWorkLog(file);
       if (!Array.isArray(d.entries) && !Array.isArray(d.plans) && !Array.isArray(d.favorites)) throw new Error('format');
+      // 0.8.9 : une sauvegarde complète remplace les données de l'app (avant : elle s'ajoutait aux données présentes).
+      const full = d.kind !== 'favorites' && d.kind !== 'plans';
+      if (full && hasUserData()) {
+        if (!(await confirmDialog({ title: T('Remplacer tes données ?'), text: T('Les séries, séances et favoris de l’app seront remplacés par ceux du fichier. Les réglages restent.'), yes: T('Remplacer'), no: T('Annuler') }))) return false;
+      }
+      if (full) clearUserData();
       const r = mergeData(d, d.kind === 'favorites' ? ['favs'] : d.kind === 'plans' ? ['plans'] : null);
       await saveUser();
       await migrateAliases();
@@ -3557,6 +3592,7 @@
       const names = WD('long'); const days = joinList(sc.days.map((i) => names[i]));
       rep = sc.every === 1 ? T('chaque {0}', days) : T('toutes les {0} semaines : {1}', sc.every, days);
     }
+    if (short === 'pill') return rep;   // 0.8.9 : pastille de la liste, courte (la date de fin reste dans « Placer »)
     return rep + (short ? '' : ' · ' + T('à partir du {0}', fDayShort.format(keyDate(sc.start)))) + (sc.until ? ' · ' + T('jusqu’au {0}', fDayShort.format(keyDate(sc.until))) : '');
   }
   /* Les n prochaines dates d'une programmation, à partir d'aujourd'hui. */
@@ -3732,7 +3768,7 @@
       dates.textContent = '';
       if (bad) return;
       const q = sc.unit === 'm' ? ymd(sc.start)[2] : 0;
-      for (const k of nextDates(sc, 5)) dates.append(h('li', { class: ymd(k)[2] < q ? 'flag' : '' }, h('span', { text: cap(fDayShort.format(keyDate(k))) }),
+      for (const k of nextDates(sc, 3)) dates.append(h('li', { class: ymd(k)[2] < q ? 'flag' : '' }, h('span', { text: cap(fDayShort.format(keyDate(k))) }),
         ymd(k)[2] < q ? h('small', { text: T('dernier jour du mois') }) : null));
       if (!dates.childNodes.length) dates.append(h('li', {}, h('span', { text: T('Aucune date à venir.') })));
     }
@@ -3806,12 +3842,12 @@
   }
   const progGraph = (id, day) => go('exercise', day ? { id, day, prog: true } : { id, prog: true });
   function viewProgress(arg, ui) {
-    const tab = ['ex', 'cal', 'hist'].includes(ui.tab) ? ui.tab : S.progTab || 'ex';
+    const tab = ['ex', 'cal', 'hist'].includes(ui.tab) ? ui.tab : S.progTab || 'cal';   // 0.8.9 : le calendrier d'abord
     S.progTab = tab;
     const head = h('header', { class: 'bar' }, h('h1', { class: 'grow big', text: T('Progrès') }),
       h('button', { type: 'button', class: 'iconbtn', 'aria-label': T('Réglages'), onclick: () => go('settings') }, icon('gear')));
     const seg = h('div', { class: 'seg seg-full', role: 'group', 'aria-label': T('Vue') },
-      [['ex', T('Exercices')], ['cal', T('Calendrier')], ['hist', T('Historique')]].map(([id, label]) => h('button', { type: 'button', class: 'segb', 'aria-pressed': String(tab === id), text: label,
+      [['cal', T('Calendrier')], ['ex', T('Exercices')], ['hist', T('Historique')]].map(([id, label]) => h('button', { type: 'button', class: 'segb', 'aria-pressed': String(tab === id), text: label,
         onclick: () => { if (id !== tab) { S.progTab = id; replaceNow('progress', null); } } })));
     let el;
     if (tab === 'cal') {
@@ -3847,11 +3883,12 @@
       rows.sort((a, b) => b.last.ts - a.last.ts);
       if (!rows.length) el.append(h('p', { class: 'empty-note', text: T('Fais un exercice au moins deux jours différents : sa tendance apparaîtra ici.') }));
       else el.append(h('section', { class: 'sec-list' }, h('h2', { class: 'sec-h', text: T('Tendance sur 4 semaines') }),
-        h('div', { class: 'group' }, rows.map((r) => {
+        h('div', { class: 'stack prog-ex' }, rows.map((r) => {
           const ex = getEx(r.id, r.last.name);
           return h('div', { class: 'grow-row' },
-            h('button', { type: 'button', class: 'row tall', onclick: () => go('exercise', r.id) },
-              h('span', { class: 'row-t' }, h('b', { text: dn(ex) }), h('span', { text: T('Dernière série : {0}', entryText(r.last)) }))),
+            // 0.8.9 : aperçu de l'exercice, comme un jour du calendrier ; la progression reste à droite.
+            h('button', { type: 'button', class: 'card calday-ex', onclick: () => go('exercise', r.id) }, ex.missing ? null : thumb(ex),
+              h('span', { class: 'calday-r' }, h('span', { class: 'calday-n' }, h('b', { text: dn(ex) })), h('span', { class: 'calday-l', text: T('Dernière série : {0}', entryText(r.last)) }))),
             trendBtn(r.diff, () => progGraph(r.id)));
         }))));
     }
@@ -4780,7 +4817,7 @@
           h('div', { class: 'meta', text: plural(p.items.length, isStretchPlan(p) ? 'mouvement' : 'exercice', isStretchPlan(p) ? 'mouvements' : 'exercices') + (isStretchPlan(p) ? ' · ' + T('≈ {0} min', planMinutes(p)) : '') }),
           sug ? h('span', { class: 'fpill sug', text: T('Fréquence suggérée : {0}', schedText(sug, true)) }) : null),
         // 0.8.7 : la fréquence en pastille (la toucher ouvre « Placer », qui la modifie) ; sinon « Placer ».
-        scs.length ? h('button', { type: 'button', class: 'fpill', 'aria-label': T('Fréquence de « {0} » : {1}', planTitle(p), scs.map((sc) => schedText(sc, true)).join(', ')), onclick: place }, schedText(scs[0], true) + (scs.length > 1 ? ' +' + (scs.length - 1) : ''))
+        scs.length ? h('button', { type: 'button', class: 'fpill', 'aria-label': T('Fréquence de « {0} » : {1}', planTitle(p), scs.map((sc) => schedText(sc, true)).join(', ')), onclick: place }, schedText(scs[0], 'pill') + (scs.length > 1 ? ' +' + (scs.length - 1) : ''))
           : h('button', { type: 'button', class: 'pgo', 'aria-label': T('Placer « {0} »', planTitle(p)), onclick: place }, T('Placer')),
         h('button', { type: 'button', class: 'pmore', 'aria-label': T('Options de « {0} »', planTitle(p)), onclick: () => planMenu(p) }, icon('dots', 'fill')));
     }
@@ -4874,7 +4911,9 @@
     const open = new Set(Array.isArray(ui.open) ? ui.open : []);
     S.getUI = () => ({ open: [...open] });
     const dirty = () => planSig(p) !== d.base;
-    const changed = () => { valBtn.hidden = !(d.isNew || dirty()); };
+    // 0.8.9 : après « Quand ? » (qui enregistre la séance), le bouton reste : fermer la feuille sans date ne le fait plus disparaître.
+    let keepBtn = false;
+    const changed = () => { valBtn.hidden = !(d.isNew || dirty() || keepBtn); };
     changed();
 
     async function validate() {
@@ -4886,7 +4925,7 @@
       return true;
     }
     valBtn.addEventListener('click', async () => {
-      if (!(await validate())) return;
+      if ((d.isNew || dirty()) && !(await validate())) return;
       S.guard = null; S.planDraft = null;
       if (prevView() === 'seances') backNow(); else replaceNow('seances', { tab: 'plans' }, 'back');
       // 0.8.8 : plus de « Placer » proposé après Valider : la section « Quand ? » est dans la page (DECISIONS 0.8.8).
@@ -4929,7 +4968,7 @@
       fld('pl-name', T('Nom'), nameIn),
       fld('pl-main', T('Muscle principal'), mainSel),
       fld('pl-sec', T('Muscles secondaires'), secField, true),
-      fld('pl-folder', T('Dossier'), folderSel)));
+      fld('pl-folder', T('Dossier'), folderSel, true)));
 
     const listBox = h('div');
     wrap.append(h('section', { class: 'sec' }, h('h2', { class: 'sec-h', text: T('Exercices') }), listBox,
@@ -5019,13 +5058,13 @@
       const list = S.schedules.filter((sc) => sc.plan === p.id);
       whenTxt.textContent = list.length ? cap(list.map((sc) => schedText(sc, true)).join(' · ')) : T('Pas de date');
     }
-    wrap.append(h('h2', { class: 'sec-h' }, T('Quand ?'), h('span', { class: 'opt', text: ' ' + T('Facultatif') })),
-      h('div', { class: 'group' }, h('button', { type: 'button', class: 'row sm', onclick: async () => {
+    // 0.8.9 : même cadre que Nom, Muscle principal, Dossier (même écart).
+    wrap.append(h('div', { class: 'stack pform pwhen' }, h('button', { type: 'button', class: 'fld fld-btn', onclick: async () => {
         if ((d.isNew || dirty()) && !(await validate())) return;
-        changed();
+        keepBtn = true; changed();
         const saved = S.plans.find((x) => x.id === p.id);
         if (saved) placeSheet(saved, (k) => { if (k) { S.guard = null; S.planDraft = null; go('session', k); } else renderSched(); });
-      } }, icon('cal'), h('span', { class: 'row-t' }, whenTxt), icon('right'))));
+      } }, h('span', { class: 'fld-l' }, T('Quand ?'), h('span', { class: 'opt', text: ' ' + T('Facultatif') })), h('span', { class: 'fld-v' }, icon('cal'), whenTxt, icon('right')))));
     renderSched();
     if (!d.isNew) {
       wrap.append(h('section', { class: 'sec plan-acts' },
@@ -5281,6 +5320,7 @@
     const setLang = (l) => {
       if (l === LANG) return;
       try { localStorage.setItem(LANG_KEY, l); } catch (e) { /* ignoré */ }
+      window.scrollTo(0, 0);   // 0.8.9 : iOS gardait la page décalée après le rechargement : la barre du bas remontait
       location.reload();
     };
     wrap.append(h('section', { class: 'sec' }, h('h2', { text: T('Langue') }),
@@ -5375,6 +5415,14 @@
         h('p', { class: 'hint', text: T('Affiche en bas de l’écran le nombre de lignes, de vignettes animées et de catégories ouvertes.') }),
         h('label', { class: 'gs-row' }, cr, h('span', { class: 'gl', text: T('Rapports de plantage') })),
         h('p', { class: 'hint', text: T('L’app note discrètement son état toutes les 2 secondes, sur ce téléphone uniquement. Si elle se fige ou s’arrête sans être fermée normalement, le relevé de juste avant s’affiche à la réouverture, prêt à être copié.') }))));
+    // 0.8.9 : effacer toutes les données de l'app (les fichiers de sauvegarde ne sont pas touchés).
+    wrap.append(h('section', { class: 'sec' }, h('h2', { text: T('Effacer les données') }),
+      h('p', { class: 'hint', text: T('Supprime de ce téléphone toutes tes séries, séances, dossiers et favoris. Tes fichiers de sauvegarde ne sont pas touchés.') }),
+      h('button', { type: 'button', class: 'btn danger wide', onclick: async () => {
+        if (!hasUserData()) { toast(T('Il n’y a rien à supprimer.')); return; }
+        if (!(await confirmDialog({ title: T('Effacer toutes les données ?'), text: T('Cette action ne peut pas être annulée. Pense à sauvegarder tes données avant.'), yes: T('Tout effacer'), no: T('Annuler') }))) return;
+        clearUserData(); await saveUser(); toast(T('Données effacées'));
+      } }, icon('trash'), T('Effacer toutes les données'))));
     // Diagnostic caché : 7 appuis sur la version le font apparaître (gardé dans l'export complet).
     let taps = 0; let tapT = 0;
     const ver = h('button', { type: 'button', class: 'ver-line', text: T('WorkLog version {0}', APP_VERSION) });
@@ -5402,6 +5450,12 @@
     if ('serviceWorker' in navigator) navigator.serviceWorker.register(TT ? TT.createScriptURL('sw.js') : 'sw.js').catch(() => {});
     if (nasOn() && NAS.auto !== false) nasSync();
     diagBoot();
+    // 0.8.9 : glisser le doigt sur la page (vers le haut ou le bas, hors du champ) range le clavier, partout dans l'app.
+    // 0.8.9 : iOS laisse les éléments fixes (barre du bas) décalés après la fermeture du clavier, jusqu'au prochain défilement : on le force.
+    document.addEventListener('focusout', () => setTimeout(() => { if (!document.activeElement || !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) { window.scrollBy(0, 1); window.scrollBy(0, -1); } }, 120));
+    let kbY = null;
+    document.addEventListener('touchstart', (e) => { const a = document.activeElement; kbY = a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !a.contains(e.target) && !e.target.closest('.calcbar') ? e.touches[0].clientY : null; }, { passive: true });
+    document.addEventListener('touchmove', (e) => { if (kbY !== null && Math.abs(e.touches[0].clientY - kbY) > 12) { kbY = null; document.activeElement.blur(); } }, { passive: true });
     // Écran « Tourne ton téléphone », affiché seulement en paysage (l'app est faite pour le portrait).
     document.body.append(h('div', { id: 'rotate', 'aria-hidden': 'true' }, h('div', {}, h('b', { text: T('Tourne ton téléphone') }), h('span', { text: T('WorkLog s’utilise en portrait.') }))));
   }

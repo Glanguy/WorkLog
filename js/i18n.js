@@ -848,5 +848,13 @@ window.WL_EN = {
  "Secondes": "Seconds",
  "Exercices ajoutés": "Added exercises",
  "Série {0} sur {1} · {2}": "Set {0} of {1} · {2}",
- "{0} / {1}": "{0} / {1}"
+ "{0} / {1}": "{0} / {1}",
+ "Remplacer tes données ?": "Replace your data?",
+ "Les séries, séances et favoris de l’app seront remplacés par ceux du fichier. Les réglages restent.": "The sets, workouts and favorites in the app will be replaced by those in the file. Your settings stay.",
+ "Effacer les données": "Erase data",
+ "Supprime de ce téléphone toutes tes séries, séances, dossiers et favoris. Tes fichiers de sauvegarde ne sont pas touchés.": "Removes all your sets, workouts, folders and favorites from this phone. Your backup files are not touched.",
+ "Effacer toutes les données ?": "Erase all data?",
+ "Cette action ne peut pas être annulée. Pense à sauvegarder tes données avant.": "This cannot be undone. Back up your data first.",
+ "Données effacées": "Data erased",
+ "Effacer toutes les données": "Erase all data"
 };
