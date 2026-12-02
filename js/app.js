@@ -14,7 +14,7 @@
   const BACKUP_KEY = 'worklog.backup.v1';
   const ARCHIVE_KEY = 'worklog.archive.v1';
   const DATA_V = 2;
-  const APP_VERSION = '0.8.9';
+  const APP_VERSION = '0.9.0';
   const SYNC_KEY = 'worklog.sync.v1';   // connexion au NAS : jeton et suivi, gardés sur ce téléphone uniquement
   const LANG_KEY = 'worklog.lang';
   const NS = 'http://www.w3.org/2000/svg';
@@ -140,6 +140,8 @@
     flame: '<path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.5 1.5-4 2.5-5 .3 1.8 1.2 2.6 2 3C12.8 9 12 6 12 3z"/>',
     minus: '<path d="M5 12h14"/>',
     clock: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.1"/>',
+    redo: '<path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4"/>',
     body: '<circle cx="12" cy="5" r="2.2"/><path d="M6 9h12M12 9v6M12 15l-3.5 6M12 15l3.5 6"/>',
     stack: '<path d="M4 8l8-4 8 4-8 4z"/><path d="M4 12l8 4 8-4M4 16l8 4 8-4"/>',
     steps: '<path d="M4 17h4v-4h4V9h4V5h4"/>',
@@ -151,12 +153,27 @@
     trend: '<path d="M4 17l5-5 4 4 7-8"/><path d="M15 8h5v5"/>',
     sliders: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
   };
-  // Trusted Types (CSP de index.html) : une seule politique, qui n'accepte que les icônes ci-dessus et 'sw.js'.
+  // Trusted Types (CSP de index.html) : une seule politique, qui n'accepte que les icônes ci-dessus, celles des séances (SESS_IC) et 'sw.js'.
   // Sans window.trustedTypes (Safari iOS selon version), les valeurs restent de simples textes.
   const TT = window.trustedTypes ? window.trustedTypes.createPolicy('worklog', {
-    createHTML: (s) => { if (Object.values(ICONS).includes(s)) return s; throw new TypeError('worklog : HTML refusé'); },
+    createHTML: (s) => { if (Object.values(ICONS).includes(s) || Object.values(SESS_IC).some((v) => v[1] === s)) return s; throw new TypeError('worklog : HTML refusé'); },
     createScriptURL: (u) => { if (u === 'sw.js') return u; throw new TypeError('worklog : adresse de script refusée'); },
   }) : null;
+  /* 0.9.0 : icône de séance, dessin au trait dans la couleur du groupe (maquette icones-seances.html v5, validée).
+     [taille du dessin, tracés]. Étirements et mixte (sans groupe) ont leur couleur à eux. */
+  const SESS_IC = {
+    bras: [48, '<path d="M44 38C36 40 22 40 15 37C10 35 8 31 9 27L11 15C11.5 12 13 10 15.5 9.5L20 9C22.5 9 23.5 11 22.5 13C21.5 14.5 19.5 14.5 18.5 15.5C18 19 18 22 18.5 25"/><path d="M18.5 25C23 21.5 31 21 37 24C40 25.5 42.5 27.5 44 30"/><path d="M27 28.5C29 30 32 30 34 28.5"/><path d="M15.5 12.5L20.5 12"/>'],
+    cou: [48, '<path d="M11 3C13 12 18 17 24 17C30 17 35 12 37 3"/><path d="M20 11C22 13 26 13 28 11"/><path d="M16 15C16 22 16 27 14 31C12 34 8 36 3 37"/><path d="M32 15C32 22 32 27 34 31C36 34 40 36 45 37"/><path d="M22 27C23 28.5 25 28.5 26 27"/><path d="M11 42C15 40 19 40 22 42M26 42C29 40 33 40 37 42"/>'],
+    epaules: [48, '<path d="M33 2V18M46 2V46"/><path d="M33 18C28 20 22 22 17 24C8 26 3 34 3 46"/><path d="M14 46L16.5 41L19 46"/><path d="M37.5 6L41 17"/><path d="M30 23C33 24 35.5 26 37.5 28.5"/>'],
+    pectoraux: [48, '<path d="M20 2V7C17 9 12 10 8 11C4 12 2.5 16 3 21C3.3 24 4.5 26 6 27"/><path d="M28 2V7C31 9 36 10 40 11C44 12 45.5 16 45 21C44.7 24 43.5 26 42 27"/><path d="M9 13C9 18 9.5 22 11 25M39 13C39 18 38.5 22 37 25"/><path d="M10 26C11 33 12 40 13 46M38 26C37 33 36 40 35 46"/><path d="M13 11.5C17 12.5 21 12.5 23 11.5M35 11.5C31 12.5 27 12.5 25 11.5"/><path d="M11 25C15 27.5 20 27.5 23.5 26M37 25C33 27.5 28 27.5 24.5 26"/><path d="M24 13V42"/><path d="M19.5 33H28.5M19.5 38.5H28.5"/>'],
+    abdos: [48, '<path d="M6 6C11 9.5 18 10 23.5 8M42 6C37 9.5 30 10 24.5 8"/><path d="M7 4C8 14 9 24 11 32C12.5 38 14 42 15 46M41 4C40 14 39 24 37 32C35.5 38 34 42 33 46"/><path d="M9.5 14L13 16M10 19L13.5 21M38.5 14L35 16M38 19L34.5 21"/><path d="M15 11C14.5 20 15 28 17 36M33 11C33.5 20 33 28 31 36"/><path d="M24 9V40"/><path d="M15 17.5H33M15.3 24.5H32.7M16 31H32"/><path d="M17 36C19.5 39 21.5 42 23 46M31 36C28.5 39 26.5 42 25 46"/>'],
+    dos: [48, '<path d="M20.5 2V6.5C17 8.5 12 9.5 8 10.5C4 11.5 2.5 15.5 3 20C3.3 23 4.5 25 6 26C9 31 12 34 15 38C16 41 16.5 44 16 46"/><path d="M27.5 2V6.5C31 8.5 36 9.5 40 10.5C44 11.5 45.5 15.5 45 20C44.7 23 43.5 25 42 26C39 31 36 34 33 38C32 41 31.5 44 32 46"/><path d="M24 5V45"/><path d="M18 9C20 14 22 19 24 22M30 9C28 14 26 19 24 22"/><path d="M8.5 12C9.5 16 10 19 9.5 22M39.5 12C38.5 16 38 19 38.5 22"/><path d="M11 20C14 21.5 17 22 19.5 21M37 20C34 21.5 31 22 28.5 21"/><path d="M12 27C16 30 19 33 21 36M36 27C32 30 29 33 27 36"/>'],
+    jambes: [48, '<path d="M13 2C17 4.5 21 6.5 24 9C27 6.5 31 4.5 35 2"/><path d="M13 2C11 8 11 14 12.5 20C13.5 23 13.2 25.5 13.5 27C12.5 31 13 35 14.5 39L15 43C14.5 44.5 13.5 45.5 12 46.5H17.5L18 43"/><path d="M24 9C22 13 21 17 20.5 21C20.3 24 20 25.5 19.5 27C20 31 19.8 35 18.5 39L18 43"/><path d="M35 2C37 8 37 14 35.5 20C34.5 23 34.8 25.5 34.5 27C35.5 31 35 35 33.5 39L33 43C33.5 44.5 34.5 45.5 36 46.5H30.5L30 43"/><path d="M24 9C26 13 27 17 27.5 21C27.7 24 28 25.5 28.5 27C28 31 28.2 35 29.5 39L30 43"/><path d="M14 27.5C15.5 28.5 17.5 28.5 19 27.5M34 27.5C32.5 28.5 30.5 28.5 29 27.5"/><path d="M14 21C15 24.5 17.5 25 19 22.5M34 21C33 24.5 30.5 25 29 22.5"/>'],
+    cardio: [24, '<path d="M12 20.5S3.5 16 3.5 10A4.5 4.5 0 0 1 12 7.8 4.5 4.5 0 0 1 20.5 10c0 6-8.5 10.5-8.5 10.5z"/><path d="M7 12h2.2l1.5-2.8 2.3 5.6 1.5-2.8H17"/>'],
+    etirements: [24, '<circle cx="12" cy="4.5" r="1.8"/><path d="M5.5 3.5 12 8l6.5-4.5M12 8v7M12 15l-3.5 6M12 15l3.5 6"/>'],
+    mixte: [24, '<path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/>'],
+  };
+  const SESS_IC_COLOR = { etirements: '#7FD6FF', mixte: '#ACA0FF' };
   function icon(name, cls) {
     const el = sv('svg', { viewBox: '0 0 24 24', class: 'ic ' + (cls || ''), 'aria-hidden': 'true' });
     const s = ICONS[name];
@@ -236,6 +253,7 @@
     draft: null,         // saisie à remettre après « Annuler » : { id, rows }
     planDraft: null,     // séance en cours de création/modification : { p, isNew, base }
     navAnim: null,       // animation de la prochaine page : 'back' (flèche) ou 'close' (croix)
+    tabTo: null,         // 0.9.0 : onglet à ouvrir une fois revenu à la page de base (tabGo)
     cal: null,
     alias: {},
     stack: [],
@@ -568,6 +586,7 @@
         created: fin(p.created) ? p.created : Date.now(), last: /^\d{4}-\d{2}-\d{2}$/.test(p.last || '') ? p.last : null });
       const links = cleanLinks(p.links, items.map((it) => it.ex));
       if (links.length) out[out.length - 1].links = links;
+      if (Object.hasOwn(SESS_IC, p.ic)) out[out.length - 1].ic = p.ic;   // 0.9.0 : icône choisie à la main
     }
     return out;
   }
@@ -1434,8 +1453,8 @@
   const goHome = () => leave(homeNow);
 
   /* ---------- barre du bas (0.8.8) ----------
-     Aujourd'hui, Séances, Exercices, Progrès. Changer d'onglet remplace la page en cours
-     (la flèche « retour » ramène toujours à l'accueil). */
+     Aujourd'hui, Séances, Exercices, Progrès. 0.9.0 : changer d'onglet remplace toute la pile (l'onglet devient la page
+     de base), pour que le glisser « retour » ne marche que sur les pages avec une flèche. */
   const TAB_VIEWS = new Set(['home', 'library', 'seances', 'progress']);
   const isTabEntry = (e) => !!e && TAB_VIEWS.has(e.view) && !(e.view === 'library' && e.arg && e.arg.pick);
   function tabGo(view) {
@@ -1448,9 +1467,16 @@
       leave(() => replaceNow(view, null, 'fade'));
       return;
     }
-    if (view === 'home') { leave(() => { S.navAnim = 'fade'; const n = S.stack.length - 1; if (n > 0) history.go(-n); else render(S.stack[0], 'fade'); }); return; }
     if (view === 'progress') S.cal = null;
-    leave(() => { if (!top || top.view === 'home') goNow(view, null, 'fade'); else { snapshot(); replaceNow(view, null, 'fade'); } });
+    // 0.9.0 : un onglet est toujours la page de base de l'historique : glisser depuis le bord gauche ne ramène plus à
+    // l'onglet d'avant (le geste « retour » ne sert que sur les pages qui ont la flèche).
+    leave(() => {
+      S.navAnim = 'fade'; const n = S.stack.length - 1;
+      if (n > 0) { S.tabTo = view; history.go(-n); return; }
+      snapshot(); S.navAnim = null;
+      const entry = { view, arg: null, ui: null }; S.stack = [entry];
+      history.replaceState({ i: 0, view, arg: null }, ''); render(entry, 'fade');
+    });
   }
   /* Exercice à faire maintenant dans la séance du jour : le premier de la liste qui n'a pas encore
      de série, ou dont il reste des séries prévues. 0.8.7 : sauf les exercices passés (0.8.9 : même s'il ne reste
@@ -1598,13 +1624,12 @@
       const placePh = (t, z) => {
         if (phRow) { phRow.remove(); phRow = null; }
         if (!t) { ph.remove(); recount(); return; }
-        const full = tgtFull(t);
-        ph.className = 'lk-ph ' + (z === 'left' || z === 'right' ? 'link' : 'move');
-        if (z === 'left' || z === 'right') { if (full) ph.remove(); else t.parentNode.insertBefore(ph, z === 'left' ? t : t.nextSibling); }
+        ph.className = 'lk-ph move';
+        // 0.9.0 : lier = cadre jaune en pointillés sur l'exercice visé, la ligne ne s'agrandit qu'au lâcher (la place d'origine reste marquée)
+        if (z === 'left' || z === 'right') { cell.parentNode.insertBefore(ph, cell); }
         else { const row = t.closest('.lkrow'); phRow = h('div', { class: 'lkrow lk-phrow' }, h('div', { class: 'lkcells n1' }, ph)); row.parentNode.insertBefore(phRow, z === 'before' ? row : row.nextSibling); }
         recount();
       };
-      const tgtFull = (t) => [...t.parentNode.children].filter((x) => x !== cell && x !== ph).length >= 3;
       dragTrack(hd, {
         start: (cx, cy) => {
           sx = cx; sy = cy;
@@ -1622,7 +1647,7 @@
           const t = el && el.closest('.lkcell');
           if (!t || t === cell || !box.contains(t)) { if (tgt) { clear(); placePh(null); } return; }
           const r = t.getBoundingClientRect(); const rx = (cx - r.left) / r.width;
-          const z = rx < 0.3 ? 'left' : rx > 0.7 ? 'right' : cy < r.top + r.height / 2 ? 'before' : 'after';
+          const z = rx < 0.2 ? 'left' : rx > 0.8 ? 'right' : cy < r.top + r.height / 2 ? 'before' : 'after';   // 0.9.0 : lier seulement sur les bords (20 %)
           if (t === tgt && z === zone) return;
           clear(); zone = z; tgt = t; t.classList.add('dz-' + zone);
           placePh(t, z);
@@ -1696,6 +1721,12 @@
   window.addEventListener('popstate', (ev) => {
     const st = ev.state && typeof ev.state.i === 'number' ? ev.state : { i: 0, view: 'home', arg: null };
     const i = Math.max(0, st.i | 0);
+    if (S.tabTo && i === 0) {   // arrivée sur la page de base après un changement d'onglet (tabGo)
+      const entry = { view: S.tabTo, arg: null, ui: null }; S.tabTo = null;
+      const anim = S.navAnim; S.navAnim = null;
+      S.stack = [entry]; history.replaceState({ i: 0, view: entry.view, arg: null }, ''); render(entry, anim);
+      return;
+    }
     const cur = S.stack.length - 1;
     if (i < cur && guarded()) {
       // Balayage depuis le bord gauche avec une saisie en cours : on reste et on demande.
@@ -1817,6 +1848,8 @@
       h('h1', { class: 'wm' }, 'Work', h('span', { text: 'Log' }))),
     h('button', { type: 'button', class: 'iconbtn', 'aria-label': T('Réglages'), onclick: () => go('settings') }, icon('gear'))),
     h('p', { class: 'kicker today-date', text: cap(fDayLong.format(keyDate(tk))) }));
+    // 0.9.0 (maquette B, validée) : la semaine en une ligne, sans bouton.
+    wrap.append(weekStrip(tk));
     const again = () => { snapshot(); render(S.stack[S.stack.length - 1]); };
     const d = S.days[tk];
     const planned = d && !d.hidden && dayOrder(tk).length > 0;
@@ -1839,7 +1872,7 @@
           : T('{0} sur {1} faits', k, g.ids.length);
         return h('div', { class: 'grow-row' },
           h('button', { type: 'button', class: 'row tall', onclick: () => go('session', tk) },
-            h('span', { class: 'dot', style: gg ? { '--c': gg.color } : null }),
+            sessIcon(g.plan ? planIcId(g.plan) : gg && Object.hasOwn(SESS_IC, gg.top) ? gg.top : 'mixte', 'in-row'),
             h('span', { class: 'row-t' }, h('b', { text: g.title }), h('span', { text: sub })),
             k ? icon('right') : null),
           k ? null : h('button', { type: 'button', class: 'pill vio', onclick: () => go('exercise', { id: first, day: tk }) }, T('Commencer')));
@@ -1848,10 +1881,29 @@
     } else {
       wrap.append(h('section', { class: 'card empty-today' },
         h('strong', { text: T('Rien de prévu') }),
+        h('p', { class: 'hint', text: T('Choisis une séance ou un exercice pour commencer.') }),
         h('button', { type: 'button', class: 'btn acc wide', onclick: () => tabGo('seances') }, T('Choisir une séance')),
         h('button', { type: 'button', class: 'btn ghost wide', onclick: () => tabGo('library') }, T('Choisir un exercice'))));
     }
     return wrap;
+  }
+  /* 0.9.0 (accueil B) : 7 pastilles du lundi au dimanche. Jour fait = point de la couleur du groupe du premier exercice noté ;
+     aujourd'hui en jaune ; jour à venir avec une séance prévue = point gris. Lecture seule. */
+  function weekStrip(tk) {
+    const m = keyDate(tk); m.setDate(m.getDate() - wdOf(tk));
+    const short = WD('narrow'); const long = WD('long');
+    return h('div', { class: 'wk7', role: 'group', 'aria-label': T('Semaine') }, [0, 1, 2, 3, 4, 5, 6].map((i) => {
+      const dt = new Date(m.getFullYear(), m.getMonth(), m.getDate() + i, 12); const k = dayKey(dt.getTime());
+      const es = k <= tk ? dayEntries(k) : [];
+      const dd = S.days[k];
+      const plan = k > tk && ((dd && !dd.hidden && dayOrder(k).length > 0) || pendingFor(k).length > 0);
+      let col = null;
+      if (es.length) { const g = GROUPS.get(getEx(es[0].exerciseId).leaf); col = icColor(g && Object.hasOwn(SESS_IC, g.top) ? g.top : 'mixte'); }
+      const state = es.length ? T('séance faite') : plan ? T('séance prévue') : '';
+      return h('div', { class: 'wd' + (k === tk ? ' today' : '') + (es.length ? ' done' : plan ? ' plan' : ''), role: 'img',
+        'aria-label': [long[i] + ' ' + dt.getDate(), k === tk ? T('aujourd’hui') : '', state].filter(Boolean).join(', ') },
+      h('span', { text: short[i] }), h('b', { text: String(dt.getDate()) }), h('i', { style: col && k !== tk ? { background: col } : null }));
+    }));
   }
   /* 0.8.7 : contenu d'une ligne « Série enregistrée ». Avec copy : la partie gauche est un bouton qui recopie
      la série dans les cases (copy() rend false s'il n'y a rien à recopier) ; « Annuler » reste à part. */
@@ -2329,7 +2381,9 @@
     // Vignette (un appui l'agrandit), nom, muscles
     const secM = ex.missing ? [] : [...new Set(ex.s.map(frMuscle))].filter((m) => m !== frMuscle(ex.p));
     wrap.append(h('div', { class: 'ex-top big' },
-      ex.missing ? null : h('span', { class: 'ex-thumb' }, thumb(ex, { zoom: true })),
+      // 0.9.0 : image en taille réelle (avant : la vignette de liste de 216 px étirée sur toute la largeur, floue). La 3D garde sa vue.
+      ex.missing ? null : h('span', { class: 'ex-thumb' }, has3d(ex) ? view3d(ex, true, 'big ex3d')   // 0.9.0 : la 3D tourne au doigt posé dessus, sans toucher d'abord ; ailleurs la page défile
+        : h('button', { type: 'button', class: 'ex-media', 'aria-label': T('Agrandir'), onclick: () => lightbox(ex) }, ex.src === 0 ? photo(ex, 'a', { alt: T('Animation : ') + dn(ex) }) : flip(ex, { alt: T('Démonstration : ') + dn(ex) }))),
       h('div', { class: 'ex-id' }, h('h1', { class: 'ex-title', text: dn(ex) }))));
     wrap.append(noteBox(() => S.notes[id], (v) => { if (v.trim()) S.notes[id] = v; else delete S.notes[id]; },
       T('Note : réglages, position de la machine…'), T('Note sur l’exercice')));
@@ -3852,7 +3906,7 @@
     let el;
     if (tab === 'cal') {
       el = viewCalendar(arg, ui);
-      el.append(h('div', { class: 'group' }, h('button', { type: 'button', class: 'row', onclick: () => go('seances', { solo: true }) },
+      el.append(h('div', { class: 'group done-row' }, h('button', { type: 'button', class: 'row', onclick: () => go('seances', { solo: true }) },
         h('span', { class: 'row-t' }, h('b', { text: T('Séances faites') })), icon('right'))));
     } else if (tab === 'hist') {
       el = viewHistory();
@@ -4030,6 +4084,8 @@
       });
       // La page de la journée garde les modifications (séries, note, menu « … »).
       out.append(h('button', { type: 'button', class: 'btn ghost wide', onclick: () => go('session', key) }, T('Ouvrir la journée')));
+      // 0.9.0 : « Séances faites » juste sous « Ouvrir la journée » (avant : tout en bas de Progrès), « Refaire aujourd’hui » en dernier.
+      if (S.progTab === 'cal') out.append(h('button', { type: 'button', class: 'btn ghost wide', onclick: () => go('seances', { solo: true }) }, T('Séances faites')));
       if (redo) out.append(h('div', { class: 'cal-redo' }, h('button', { type: 'button', class: 'btn acc wide big', onclick: () => redoDay(key) }, icon('copy'), T('Refaire aujourd’hui'))));
       return out;
     }
@@ -4456,7 +4512,7 @@
   const clonePlan = (p) => JSON.parse(JSON.stringify(p));
   // Contrat 5 : links seulement s'il existe (une séance sans liaison garde sa signature 0.8.6).
   const planSig = (p) => JSON.stringify([p.name.trim(), p.folder, p.main, [...p.sec].sort(), p.items.map((it) => [it.ex, it.sets.map((x) => [x.bw ? signedOrBlank(x.w) : numOrBlank(x.w), numOrBlank(x.r), x.dur === undefined ? null : durOrBlank(x.dur), x.bw ? 1 : 0])])]
-    .concat(p.links && p.links.length ? [p.links] : []));
+    .concat(p.links && p.links.length ? [p.links] : []).concat(p.ic ? [['ic', p.ic]] : []));   // 0.9.0 : icône seulement si choisie (signatures d'avant inchangées)
   const planMissing = (p) => [!p.name.trim() ? T('un nom') : null, !p.items.length ? T('au moins un exercice') : null].filter(Boolean);
   const allFolders = () => [...new Set(S.folders.concat(S.plans.map((x) => x.folder)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
   /* « Créer une séance » : un brouillon, enregistré seulement avec « Valider ». */
@@ -4479,6 +4535,19 @@
   }
   const planTitle = (p) => p.name.trim() || T('Séance sans nom');
   /* Séance d'étirements ou de mobilité : la plupart de ses exercices sont des étirements ou des exercices tenus. */
+  function planIcId(p) {
+    if (p.ic && Object.hasOwn(SESS_IC, p.ic)) return p.ic;
+    if (isStretchPlan(p)) return 'etirements';
+    const g = GROUPS.get(p.main);
+    return g && Object.hasOwn(SESS_IC, g.top) ? g.top : 'mixte';
+  }
+  const icColor = (id) => SESS_IC_COLOR[id] || (GROUPS.get(id) || {}).color || '#ACA0FF';
+  function sessIcon(id, cls) {
+    const [vb, body] = SESS_IC[id] || SESS_IC.mixte;
+    const svg = sv('svg', { viewBox: '0 0 ' + vb + ' ' + vb, class: 'sic-svg', 'aria-hidden': 'true', 'stroke-width': vb === 48 ? '3' : '1.75' });
+    svg.innerHTML = TT ? TT.createHTML(body) : body;
+    return h('span', { class: 'sic ' + (cls || ''), style: { '--c': icColor(id) } }, svg);
+  }
   const isStretchPlan = (p) => p.items.length > 0 && p.items.filter((it) => { const ex = getEx(it.ex); return ex.st || cardioKind(ex) === 'hold'; }).length * 2 >= p.items.length;
   /* Durée estimée d'une séance d'étirements : temps prévus (30 s par défaut) + 10 s pour changer de position. */
   function planMinutes(p) {
@@ -4602,6 +4671,7 @@
     const back = () => h('button', { type: 'button', class: 'linkbtn', text: T('Retour'), onclick: () => { step--; paint(); } });
     function paint() {
       body.textContent = '';
+      wrap.classList.remove('pq-res');
       window.scrollTo(0, 0);
       if (step === 5) return preview();
       body.append(h('header', { class: 'bar' }, h('button', { type: 'button', class: 'iconbtn', 'aria-label': T('Fermer'), onclick: quit }, icon('close')),
@@ -4639,42 +4709,109 @@
       }
       body.append(foot);
     }
+    // Catalogue de l'app, sans étirements ni cardio ; exercices tenus (gainage, chaise) : séries en durée.
+    const catalog = () => S.exercises.filter((e) => !e.st && e.leaf !== 'cardio').map((e) => ({ id: e.id, leaf: e.leaf, eq: eqOf(e), hold: cardioKind(e) === 'hold' }));
+    const answers = () => ({ goal: A.goal, days: A.days, equip: A.equip, level: A.level, minutes: A.minutes });
     function build() {
-      // Catalogue de l'app, sans étirements ni cardio ; exercices tenus (gainage, chaise) : séries en durée.
-      const exs = S.exercises.filter((e) => !e.st && e.leaf !== 'cardio').map((e) => ({ id: e.id, leaf: e.leaf, eq: eqOf(e), hold: cardioKind(e) === 'hold' }));
-      prog = WLProg.generate({ goal: A.goal, days: A.days, equip: A.equip, level: A.level, minutes: A.minutes }, exs);
+      prog = WLProg.generate(answers(), catalog());
+      prog.sessions.forEach((x) => { x.name = pqSess(x.code); });
       step = 5; paint();
+    }
+    /* 0.9.0 (maquette P1, validée) : séances à la suite, une carte par exercice (vignette, séries × reps, repos ; effort en petit),
+       Remplacer un exercice (3 propositions : même mouvement, matériel coché, même matériel d'abord), menu ⋯ par séance
+       (remplacer la séance, séance B une semaine sur deux, retirer), un seul bouton principal fixe « Garder le programme ». */
+    const repaint = () => { const y = window.scrollY; body.textContent = ''; preview(); window.scrollTo(0, y); };
+    const setsText = (it) => { const st = it.sets[0]; return it.sets.length + T(' × ') + (st.dur !== undefined ? fmtDur(st.dur) : fmtNum(st.r)); };
+    const daysText = (x) => x.freq.days.map((d) => WD('long')[d]).join(', ') + (x.freq.every === 2 ? ' · ' + T('une semaine sur deux') : '');
+    function detail(it, x, i) {
+      const st = it.sets[0]; const ex = getEx(it.ex);
+      const big = (v, l) => h('div', { class: 'pq-big' }, h('b', { text: v }), h('small', { text: l }));
+      bottomSheet((box, close) => {
+        box.append(h('h2', { class: 'bs-title', text: dn(ex) }),
+          h('div', { class: 'pq-bigs' }, big(String(it.sets.length), T('séries')), st.dur !== undefined ? big(fmtDur(st.dur), T('par série')) : big(fmtNum(st.r), T('répétitions')),
+            big(fmtDur(it.rest), T('repos')), it.rpe != null ? big(fmtNum(it.rpe) + '/10', T('effort')) : null, it.pct != null ? big('≈ ' + it.pct + ' %', T('du maximum')) : null),
+          h('p', { class: 'pq-note' }, T('Effort sur 10 : 10 = plus aucune répétition possible, 8 = il en resterait 2. Aucune charge imposée : choisis la tienne.')),
+          h('button', { type: 'button', class: 'btn ghost wide', onclick: () => close(() => swap(x, i)) }, icon('swap'), T('Remplacer')),
+          h('button', { type: 'button', class: 'btn acc wide', text: T('Fermer'), onclick: () => close() }));
+      });
+    }
+    function swap(x, i) {
+      const it = x.items[i];
+      const alts = WLProg.alternatives(answers(), catalog(), it, x.items.map((y) => y.ex));
+      if (!alts.length) { toast(T('Aucun autre exercice avec ce matériel.')); return; }
+      let page = 0; let pick = 0;
+      bottomSheet((box, close) => {
+        const list = h('div', { class: 'pq-opts', role: 'radiogroup' });
+        const draw = () => {
+          list.textContent = '';
+          alts.slice(page * 3, page * 3 + 3).forEach((alt, k) => {
+            const n = page * 3 + k; const ex = getEx(alt.ex); const on = n === pick;
+            list.append(h('button', { type: 'button', class: 'pq-opt' + (on ? ' on' : ''), role: 'radio', 'aria-checked': String(on), onclick: () => { pick = n; draw(); } },
+              thumb(ex), h('span', { class: 'bd' }, h('b', { text: dn(ex) }), h('small', { text: [GROUPS.has(ex.leaf) ? GROUPS.get(ex.leaf).label : '', (EQUIP.find((q) => q[0] === eqOf(ex)) || [0, ''])[1] ? T((EQUIP.find((q) => q[0] === eqOf(ex)))[1]) : ''].filter(Boolean).join(' · ') })),
+              h('span', { class: 'rad', 'aria-hidden': 'true' }, on ? icon('check') : null)));
+          });
+        };
+        draw();
+        box.append(h('h2', { class: 'bs-title', text: T('Remplacer « {0} »', dn(getEx(it.ex))) }), h('p', { class: 'pq-note', text: T('Même muscle, même matériel.') }), list,
+          alts.length > 3 ? h('button', { type: 'button', class: 'btn ghost wide', onclick: () => { page = (page + 1) % Math.ceil(alts.length / 3); pick = page * 3; draw(); } }, icon('swap'), T('Autres propositions')) : null,
+          h('button', { type: 'button', class: 'btn acc wide', text: T('Remplacer'), onclick: () => close(() => { x.items[i] = alts[pick]; repaint(); }) }));
+      });
+    }
+    function newSession(x, code, ban) { return WLProg.session(answers(), catalog(), x.model, code, x.freq.days, ban); }
+    function sessMenu(x) {
+      const list = prog.sessions; const k = list.indexOf(x); const hasB = list.some((y) => y.of === x);
+      actionSheet(x.name, [
+        { icon: 'swap', label: T('Remplacer la séance'), run: () => {
+          const y = newSession(x, x.code, x.items.map((it) => it.ex));
+          if (!y) { toast(T('Pas d’autre séance possible avec ce matériel.')); return; }
+          x.items = y.items; x.main = y.main; x.sec = y.sec; x.minutes = y.minutes; repaint();
+        } },
+        !x.of && !hasB ? { icon: 'plus', label: T('Ajouter une séance B'), run: () => addB(x) } : null,
+        x.of ? { icon: 'close', label: T('Retirer la séance B'), danger: true, run: () => { list.splice(k, 1); x.of.freq.every = 1; repaint(); } }
+          : list.filter((y) => !y.of).length > 1 ? { icon: 'close', label: T('Retirer du programme'), danger: true, run: () => { prog.sessions = list.filter((y) => y !== x && y.of !== x); repaint(); } } : null,
+      ].filter(Boolean));
+    }
+    function addB(x) {
+      const y = newSession(x, x.code, x.items.map((it) => it.ex));
+      if (!y) { toast(T('Pas assez d’exercices avec ce matériel pour une séance B.')); return; }
+      y.name = T('{0} · B', x.name); y.of = x; x.freq.every = 2; y.freq.every = 2;
+      prog.sessions.splice(prog.sessions.indexOf(x) + 1, 0, y); repaint();
     }
     function preview() {
       const n = prog.sessions.length;
+      wrap.classList.add('pq-res');
       body.append(h('header', { class: 'bar' }, h('button', { type: 'button', class: 'iconbtn', 'aria-label': T('Fermer'), onclick: quit }, icon('close')),
-        h('h1', { class: 'grow', text: T('Ton programme') })),
-        h('div', { class: 'pq-head' }, h('h2', { text: [pqLabel(PQ_GOALS, A.goal), plural(A.days, 'jour', 'jours'), A.minutes ? A.minutes + ' ' + T('min') : ''].filter(Boolean).join(' · ') }),
-          h('p', { text: pqLabel(PQ_LEVELS, A.level) + ' · ' + (A.equip.length ? A.equip : ['pdc']).map((k) => pqLabel(PQ_EQUIP, k).toLocaleLowerCase(LOC())).join(', ') })));
-      // Matériel insuffisant, séance plus courte que la durée demandée : une ligne chacun.
+        h('span', { class: 'grow' }),
+        h('button', { type: 'button', class: 'pill pq-redo', onclick: () => { step = 0; prog = null; paint(); } }, icon('redo'), T('Refaire'))),
+      h('div', { class: 'pq-head' }, h('h2', { text: T('Ton programme') }),
+        h('p', { text: [pqLabel(PQ_GOALS, A.goal), plural(A.days, 'jour', 'jours'), A.minutes ? A.minutes + ' ' + T('min') : ''].filter(Boolean).join(' · ') })));
+      // Matériel insuffisant, séance plus courte que la durée demandée : une ligne grise chacun.
       for (const nt of prog.notes) {
         const g = GROUPS.get(nt.group);
+        const sx = nt.session && prog.sessions.find((x) => x.code === nt.session && !x.of);
         const txt = nt.code === 'groupe-remplace' ? T('Matériel insuffisant pour « {0} » : un autre exercice le remplace.', g ? g.label : nt.group)
           : nt.code === 'groupe-omis' ? T('Matériel insuffisant pour « {0} » : groupe omis.', g ? g.label : nt.group)
-            : nt.code === 'duree-courte' ? T('{0} : environ {1} min, plus courte que la durée demandée.', pqSess(nt.session), nt.minutes) : '';
-        if (txt) body.append(h('p', { class: 'pq-note warn', text: txt }));
+            : nt.code === 'duree-courte' && sx ? T('{0} : environ {1} min, plus courte que la durée demandée.', sx.name, nt.minutes) : '';
+        if (txt) body.append(h('p', { class: 'pq-note pq-warn' }, icon('info'), h('span', { text: txt })));
       }
       if (!n) body.append(h('p', { class: 'empty-note pad', text: T('Aucun exercice ne correspond à ce matériel.') }));
-      for (const s of prog.sessions) {
-        body.append(h('section', { class: 'pq-sc' },
-          h('div', { class: 'pq-r1' }, h('h3', { text: pqSess(s.code) }), h('span', { class: 'fpill', text: s.freq.days.map((d) => WD('long')[d]).join(', ') })),
-          s.items.map((it) => {
-            const st = it.sets[0];
-            return h('div', { class: 'pq-ex' }, h('b', { text: dn(getEx(it.ex)) }),
-              h('span', { text: [it.sets.length + T(' × ') + (st.dur !== undefined ? fmtDur(st.dur) : fmtNum(st.r)),
-                it.rpe != null ? T('effort {0} sur 10', fmtNum(it.rpe)) : '', T('repos {0}', fmtDur(it.rest))].filter(Boolean).join(' · ') }));
-          })));
+      for (const x of prog.sessions) {
+        body.append(h('div', { class: 'pq-sh' }, sessIcon(Object.hasOwn(SESS_IC, x.main) ? x.main : 'mixte', 'in-row'),
+          h('span', { class: 'row-t' }, h('b', { text: x.name }),
+            h('span', { text: [plural(x.items.length, 'exercice', 'exercices'), T('≈ {0} min', x.minutes), daysText(x)].join(' · ') })),
+          h('button', { type: 'button', class: 'iconbtn', 'aria-label': T('Plus d’actions : {0}', x.name), onclick: () => sessMenu(x) }, icon('dots', 'fill'))));
+        x.items.forEach((it, i) => {
+          const ex = getEx(it.ex);
+          body.append(h('div', { class: 'pq-xc' }, thumb(ex),
+            h('button', { type: 'button', class: 'pq-xb', 'aria-label': T('Voir plus : {0}', dn(ex)), onclick: () => detail(it, x, i) },
+              h('b', { text: dn(ex) }),
+              h('span', { class: 'pq-m' }, setsText(it), h('i', { class: 'pq-dot', 'aria-hidden': 'true' }), icon('clock'), T('Repos {0}', fmtDur(it.rest))),
+              h('span', { class: 'pq-more' }, it.rpe != null ? T('Effort {0}/10', fmtNum(it.rpe)) + ' · ' : '', h('span', { text: T('Voir plus') }))),
+            h('button', { type: 'button', class: 'iconbtn pq-sw', 'aria-label': T('Remplacer « {0} »', dn(ex)), onclick: () => swap(x, i) }, icon('swap'))));
+        });
+        if (!x.of && !prog.sessions.some((y) => y.of === x)) body.append(h('button', { type: 'button', class: 'pq-add', onclick: () => addB(x) }, icon('plus'), T('Ajouter une séance B')));
       }
-      body.append(h('p', { class: 'pq-note' }, T('Effort sur 10 : 10 = plus aucune répétition possible, 8 = il en resterait 2. Aucune charge imposée : choisis la tienne.')));
-      body.append(h('div', { class: 'pq-foot' }, h('div', { class: 'pq-two' },
-        h('button', { type: 'button', class: 'btn primary', text: T('Garder'), disabled: !n, onclick: () => keep(true) }),
-        h('button', { type: 'button', class: 'btn ghost', text: T('Refaire'), onclick: () => { step = 0; prog = null; paint(); } })),
-        h('button', { type: 'button', class: 'linkbtn', text: T('Quitter sans rien créer'), onclick: quit })));
+      body.append(h('div', { class: 'pq-foot' }, h('button', { type: 'button', class: 'btn acc wide', text: T('Garder le programme'), disabled: !n, onclick: () => keep(true) })));
     }
     /* « Garder » : un dossier neuf au nom du programme, des séances neuves ; rien d'existant n'est touché. */
     function keep(leave) {
@@ -4684,7 +4821,7 @@
       let folder = base; for (let i = 2; taken(folder); i++) folder = base.slice(0, 35) + ' (' + i + ')';
       const sug = {};
       const made = cleanPlans(prog.sessions.map((s) => { const id = uid(); sug[id] = s.freq;
-        return { id, name: pqSess(s.code), folder, main: s.main, sec: s.sec, items: s.items.map((it) => ({ ex: it.ex, sets: it.sets })), created: Date.now(), last: null }; }));
+        return { id, name: s.name || pqSess(s.code), folder, main: s.main, sec: s.sec, items: s.items.map((it) => ({ ex: it.ex, sets: it.sets })), created: Date.now(), last: null }; }));
       S.plans.push(...made); S.folders.push(folder);
       S.suggest = Object.assign(S.suggest || {}, sug);   // fréquence suggérée : affichée dans « Mes séances », jamais placée ni stockée (contrat)
       saveUser();
@@ -4811,7 +4948,7 @@
       const sug = S.suggest && S.suggest[p.id] && !scs.length ? S.suggest[p.id] : null;
       const place = () => placeSheet(p, (k) => (k ? go('session', k) : render()));
       return h('div', { class: 'pcard', 'data-id': p.id, style: g ? { '--c': g.color } : null },
-        h('span', { class: 'handle phandle ptile', role: 'button', 'aria-label': T('Glisser « {0} » vers un autre dossier', planTitle(p)) }),
+        h('span', { class: 'handle phandle ptile has-ic', role: 'button', 'aria-label': T('Glisser « {0} » vers un autre dossier', planTitle(p)) }, sessIcon(planIcId(p))),
         h('button', { type: 'button', class: 'pmain', onclick: () => go('plan', p.id) },
           h('div', { class: 'nm', text: planTitle(p) }),
           h('div', { class: 'meta', text: plural(p.items.length, isStretchPlan(p) ? 'mouvement' : 'exercice', isStretchPlan(p) ? 'mouvements' : 'exercices') + (isStretchPlan(p) ? ' · ' + T('≈ {0} min', planMinutes(p)) : '') }),
@@ -4962,13 +5099,25 @@
     const secField = groupsField(() => p.sec, (v) => { p.sec = v; changed(); }, () => p.main, 'pl-sec');
     mainSel.addEventListener('change', () => { p.main = mainSel.value; p.sec = p.sec.filter((x) => x !== p.main); secField.repaint(); changed(); });
 
+    // 0.9.0 : icône de la séance : « Auto » (d'après le muscle principal) ou une des 10 icônes.
+    const icPick = h('div', { class: 'icpick', id: 'pl-ic', role: 'group', 'aria-label': T('Icône') });
+    function paintIc() {
+      icPick.textContent = '';
+      const b = (id, lab, kid) => h('button', { type: 'button', class: 'icb', 'aria-label': lab, 'aria-pressed': String((p.ic || '') === id),
+        onclick: () => { if (id) p.ic = id; else delete p.ic; paintIc(); changed(); } }, kid);
+      icPick.append(b('', T('Icône automatique'), h('span', { class: 'icb-auto' }, sessIcon(planIcId(Object.assign({}, p, { ic: '' }))), h('small', { text: T('Auto') }))));
+      for (const id of Object.keys(SESS_IC)) icPick.append(b(id, ({ etirements: T('Étirements'), mixte: T('Mixte') })[id] || (GROUPS.get(id) || {}).label || id, sessIcon(id)));
+    }
+    paintIc();
+    mainSel.addEventListener('change', paintIc);
     const fld = (forId, label, ctl, opt) => h('div', { class: 'fld' }, h('label', { for: forId }, label, opt ? h('span', { class: 'opt', text: ' ' + T('Facultatif') }) : null), ctl);
     nameIn.id = 'pl-name';
     wrap.append(h('div', { class: 'stack pform' },
       fld('pl-name', T('Nom'), nameIn),
       fld('pl-main', T('Muscle principal'), mainSel),
       fld('pl-sec', T('Muscles secondaires'), secField, true),
-      fld('pl-folder', T('Dossier'), folderSel, true)));
+      fld('pl-folder', T('Dossier'), folderSel, true),
+      fld('pl-ic', T('Icône'), icPick, true)));
 
     const listBox = h('div');
     wrap.append(h('section', { class: 'sec' }, h('h2', { class: 'sec-h', text: T('Exercices') }), listBox,
@@ -5447,6 +5596,11 @@
     S.stack = [{ view: 'home', arg: null, ui: null }];
     history.replaceState({ i: 0, view: 'home', arg: null }, '');
     render(S.stack[0]);
+    // 0.9.0 : après un rechargement (changement de langue), iOS dessine la barre du bas trop haut tant qu'on n'a pas touché
+    // l'écran ; un petit défilement aller-retour la remet en place (même remède qu'après la fermeture du clavier, 0.8.9).
+    const nudge = () => { window.scrollBy(0, 1); window.scrollBy(0, -1); if (navEl) { navEl.style.display = 'none'; void navEl.offsetHeight; navEl.style.display = ''; } };   // page courte : pas de défilement possible, on redessine la barre
+    [60, 400, 1200].forEach((ms) => setTimeout(nudge, ms));
+    if (window.visualViewport) visualViewport.addEventListener('resize', () => setTimeout(nudge, 50));
     if ('serviceWorker' in navigator) navigator.serviceWorker.register(TT ? TT.createScriptURL('sw.js') : 'sw.js').catch(() => {});
     if (nasOn() && NAS.auto !== false) nasSync();
     diagBoot();

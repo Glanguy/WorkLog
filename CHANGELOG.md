@@ -1,5 +1,20 @@
 # WorkLog : historique des versions
 
+## 0.9.0
+**Icônes, nouvel accueil et programme repensé**
+- Chaque séance a une petite icône dessinée au trait, dans la couleur de son groupe musculaire : dans Séances, dans les dossiers et dans « Prévu aujourd’hui ». Tu peux la choisir en créant la séance, ou la laisser se mettre toute seule.
+- L’accueil montre ta semaine en une ligne : un point de couleur pour chaque jour fait, aujourd’hui en jaune, un point gris pour les jours où une séance est prévue.
+- Programme personnalisé : la page de résultat est plus légère. Chaque exercice a son aperçu, ses séries et son repos. Le bouton rond à droite propose 3 exercices de remplacement (même muscle, même matériel).
+- Le menu « ⋯ » d’une séance du programme permet de la remplacer, de la retirer ou d’ajouter une séance B (mêmes jours, autres exercices, une semaine sur deux).
+- L’effort sur 10 reste affiché en petit. « Voir plus » montre tout en grand : séries, répétitions, repos, effort et charge conseillée.
+- Glisser vers la droite pour revenir ne marche plus que sur les pages avec une flèche retour. Changer d’onglet ne fait plus revenir en arrière.
+- La barre du bas reste à sa place après un changement de langue.
+- « Facultatif » est écrit à droite du libellé, de la même façon partout.
+- Journée du calendrier : « Ouvrir la journée », « Séances faites », puis « Refaire aujourd’hui » en bas, sans grand vide sous les notes.
+- Progrès : les pastilles tiennent sur une ligne, et la tendance est sur la ligne de l’exercice.
+- Les images des fiches sont nettes. L’exercice en 3D tourne quand ton doigt est sur l’image ; en dehors, la page défile.
+- Déplacer un exercice est plus facile : la zone pour le lier est plus étroite, et la cible s’entoure de jaune sans changer de taille.
+
 ## 0.8.9
 **Une app plus propre**
 - Récupérer une sauvegarde remplace maintenant les données de l’app au lieu de s’y ajouter. L’app demande confirmation avant.

@@ -1689,3 +1689,76 @@ body.kb-open #app { padding-bottom: 60vh; }
 .mtile { min-height: 82px; padding: 12px 14px; gap: 6px; }
 .dialog.sheet.when { gap: 8px; }
 .when .row.sm { min-height: 48px; }
+/* 0.9.0 : image de la fiche en taille réelle (nette) */
+.ex-top.big .ex-media { position: relative; display: block; width: 100%; height: 196px; padding: 0; border: 0; border-radius: 28px; overflow: hidden; background: #F4F4F6; }
+.ex-top.big .ex-media > img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.ex-top.big .ex-media .flip { position: absolute; inset: 0; }
+.ex-top.big .ex-media .flip img { object-fit: contain; }
+.ex-top.big .ex-thumb canvas.m3d.big.ex3d { display: block; width: 100%; height: 240px; aspect-ratio: auto; max-width: none; border-radius: 28px; background: #F4F4F6; }
+/* 0.9.0 : « Facultatif » toujours à droite du libellé, même couleur et même taille partout */
+.fld > label, .fld-btn .fld-l { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.fld > label .opt, .fld-btn .fld-l .opt, .sec-h .opt, .dialog.sheet.when .shh .opt { color: var(--lav); font: 600 13px var(--font); }
+/* 0.9.0 : Progrès — « semaines d'affilée » et « records » sur une ligne ; la tendance sur la ligne de son exercice */
+.prog-pills { flex-wrap: nowrap; }
+.prog-pills .pill { flex: 1 1 0; min-width: 0; justify-content: center; white-space: nowrap; }
+.prog-ex > .grow-row { display: flex; flex-wrap: nowrap; align-items: center; }
+.prog-ex > .grow-row > .trend { flex: none; }
+/* 0.9.0 : journée du calendrier — « Refaire aujourd’hui » reste en bas de l'écran en descendant, puis se pose en dernier
+   sous « Séances faites » (même écart) ; la ligne « Séances faites » du bas disparaît quand un jour est ouvert */
+.cal-redo { position: sticky; left: auto; right: auto; bottom: calc(env(safe-area-inset-bottom) + 96px); }
+.calday.redo { padding-bottom: 0; }
+.progress:has(.calday .btn.ghost) .done-row { display: none; }
+/* 0.9.0 : lier — l'exercice visé s'entoure de pointillés jaunes (rien ne bouge avant le lâcher) */
+.lkcell.dz-left, .lkcell.dz-right { outline: 2px dashed var(--acc); outline-offset: 3px; border-radius: 22px; }
+/* 0.9.0 : icônes de séance (dessin au trait, couleur du groupe) */
+.sic { display: inline-grid; place-items: center; color: var(--c, var(--lav)); flex: none; }
+.sic-svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+.pcard .ptile.has-ic { display: grid; place-items: center; }
+.pcard .ptile.has-ic::after { content: none; }
+.sic.in-row { width: 40px; height: 40px; border-radius: 13px; background: color-mix(in srgb, var(--c) 16%, transparent); }
+.icpick { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 6px; }
+.icb { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 14px; background: rgba(255, 255, 255, .06); color: var(--ink); }
+.icb[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--acc); }
+.icb-auto { display: grid; justify-items: center; gap: 0; }
+.icb-auto .sic-svg { width: 18px; height: 18px; }
+.icb-auto small { font: 700 9.5px var(--font); color: var(--ink2); line-height: 1; }
+.fld:has(.icpick) { min-height: 0; }
+/* 0.9.0 : pas de grand vide sous le dernier élément quand la page n'a ni barre du bas ni bouton fixe (journée, réglages…) */
+#app:not(.has-nav):not(:has(.btn.fixed:not([hidden]), .cal-redo)) { padding-bottom: calc(env(safe-area-inset-bottom) + 24px); }
+
+/* ---------- 0.9.0 : résultat du programme, maquette P1 ---------- */
+.pq-head h2 { font-size: 28px; font-weight: 900; letter-spacing: -.02em; }
+.pq-redo { gap: 6px; }
+.pq-warn { display: flex; gap: 8px; align-items: flex-start; }
+.pq-warn .ic { flex: none; width: 18px; height: 18px; margin-top: 1px; }
+.pq-sh { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+.pq-sh .row-t b { font-size: 17px; font-weight: 800; }
+.pq-sh .row-t span { font-size: 13.5px; color: var(--muted); }
+.pq-xc { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 20px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+.pq-xc .thumb, .pq-xc .thumb.sq, .pq-xc canvas.m3d.thumb, .pq-opt .thumb, .pq-opt .thumb.sq, .pq-opt canvas.m3d.thumb { width: 56px; height: 56px; border-radius: 14px; margin: 0; flex: none; }
+.pq-xb { flex: 1; min-width: 0; display: grid; gap: 3px; padding: 2px 0; border: 0; background: none; color: var(--ink); text-align: left; }
+.pq-xb b { font-size: 16px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+.pq-m { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 13.5px; color: var(--ink2); }
+.pq-m .ic { width: 15px; height: 15px; color: var(--muted); }
+.pq-dot { width: 3px; height: 3px; border-radius: 50%; background: var(--muted); }
+.pq-more { font-size: 12.5px; color: var(--muted); }
+.pq-more span { color: var(--lav); font-weight: 600; }
+.pq-sw { flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--card2); }
+.pq-add { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border: 1.5px dashed var(--line); border-radius: 999px; background: none; color: var(--muted); font-size: 15px; font-weight: 600; }
+.pq-add .ic { width: 16px; height: 16px; }
+.pq-bigs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pq-big { display: grid; gap: 4px; padding: 12px 14px; border-radius: 16px; background: var(--card2); }
+.pq-big b { font-size: 28px; font-weight: 900; letter-spacing: -.02em; line-height: 1.25; }
+.pq-big small { font-size: 13px; color: var(--muted); }
+.pq-opts { display: grid; gap: 10px; }
+.pq-opt .bd { min-width: 0; overflow-wrap: anywhere; }
+/* 0.9.0 : accueil, semaine en 7 pastilles (maquette B) */
+.wk7 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.wk7 .wd { display: grid; justify-items: center; align-content: start; gap: 4px; min-width: 0; min-height: 76px; padding: 8px 0; border-radius: 22px; background: var(--card); color: var(--ink2); font-size: 12px; font-weight: 600; }
+.wk7 .wd b { font-size: 18px; font-weight: 700; color: var(--ink); }
+.wk7 .wd i { width: 7px; height: 7px; border-radius: 50%; background: transparent; }
+.wk7 .wd.today { background: var(--acc); color: var(--on-acc); }
+.wk7 .wd.today b { color: var(--on-acc); }
+.wk7 .wd.today i { background: var(--on-acc); }
+.wk7 .wd.plan i { background: var(--muted); }
+.pq.pq-res { padding-bottom: 110px; }

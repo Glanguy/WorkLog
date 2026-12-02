@@ -131,7 +131,8 @@
     pct: pick(cell.pct, 5), rpe: pick(cell.rpe, 0.5),
   });
 
-  function generate(answers, exercises) {
+  /* Contexte commun (réponses validées, catalogue utilisable, règles) : generate, alternatives et session le partagent. */
+  function setup(answers, exercises) {
     const a = answers || {};
     if (!GOALS.includes(a.goal) || !LEVELS.includes(a.level) || !SPLITS[a.days]) throw new TypeError('programme : réponses invalides');
     const minutes = MINUTES.includes(a.minutes) ? a.minutes : null;
@@ -147,53 +148,62 @@
     const holdRange = HOLD[a.goal];
     const holdDur = LEVELS.indexOf(a.level) === 0 ? holdRange[0] : LEVELS.indexOf(a.level) === 1 ? Math.floor((holdRange[0] + holdRange[1]) / 2 / 5) * 5 : holdRange[1];
     const seen = {};          // emplacement -> nombre de séances du programme qui l'ont déjà utilisé : l'exercice change à chaque retour
-    const shorts = [];        // notes duree-courte : séances plus courtes que la durée demandée
-    const events = [];        // [groupe-remplace | groupe-omis, groupe] dans l'ordre des séances
-    const sp = SPLITS[a.days];
 
-    function item(id, role, compact) {
+    function item(id, role, compact, slot) {
       const e = byId.get(id); const c = rows(rule[role], compact); const hold = !!e.hold;
       const sets = [];
       for (let i = 0; i < c.s; i++) sets.push(hold ? { w: '', r: '', dur: holdDur } : { w: '', r: c.r });
       const sec = c.s * (hold ? holdDur + 15 : SET_S) + (c.s - 1) * c.rest + SETUP[role];
-      return { it: { ex: id, sets, rest: c.rest, rpe: c.rpe, pct: hold || NO_PCT.has(e.eq) ? null : c.pct }, sec };
+      return { it: { ex: id, sets, rest: c.rest, rpe: c.rpe, pct: hold || NO_PCT.has(e.eq) ? null : c.pct, slot: slot + (role === 'assist' ? '*' : '') }, sec };
     }
+    const cands = (sl) => usable(a.level === 'debutant' && sl.deb ? sl.deb.concat(sl.ex) : sl.ex);
     /* Remplit une séance : emplacements dans l'ordre, tant que la durée le permet (compact : séries et repos au minimum,
-       exactement MIN_EX exercices, même si la durée est dépassée). */
-    function fill(slots, compact) {
+       exactement MIN_EX exercices, même si la durée est dépassée). ban : exercices à ne pas reprendre (séance B, séance remplacée). */
+    function fill(slots, compact, ban) {
       const out = { items: [], keys: [], ev: [], cut: false, total: 0 };
       const used = new Set(); let total = 0;
       for (const raw of slots) {
         if (compact && out.items.length >= MIN_EX) break;
         const role = raw.endsWith('*') ? 'assist' : 'main'; const key = raw.replace('*', ''); const sl = SLOTS[key];
-        let cands = usable(a.level === 'debutant' && sl.deb ? sl.deb.concat(sl.ex) : sl.ex);
-        if (!cands.length && sl.alt) { cands = usable(sl.alt.ex); if (cands.length) out.ev.push(['groupe-remplace', sl.g]); }
-        if (!cands.length) { out.ev.push(['groupe-omis', sl.g]); continue; }
-        const avail = cands.filter((id) => !used.has(id));
+        let cs = cands(sl);
+        if (!cs.length && sl.alt) { cs = usable(sl.alt.ex); if (cs.length) out.ev.push(['groupe-remplace', sl.g]); }
+        if (!cs.length) { out.ev.push(['groupe-omis', sl.g]); continue; }
+        const avail = cs.filter((id) => !used.has(id) && !(ban && ban.has(id)));
         if (!avail.length) continue;
         // Débutant : exercices principaux toujours les mêmes (apprentissage) ; sinon on prend le suivant de la liste à chaque retour.
         const id = avail[(a.level === 'debutant' && role === 'main' ? 0 : seen[key] || 0) % avail.length];
-        const x = item(id, role, compact);
+        const x = item(id, role, compact, key);
         if (!compact && total + x.sec > budget) { out.cut = true; break; }
         total += x.sec; used.add(id); out.items.push(x.it); out.keys.push(key);
       }
       out.total = total;
       return out;
     }
-
-    const sessions = sp.list.map(([code, model], i) => {
-      let r = fill(SESSIONS[model], false);
-      if (r.items.length < MIN_EX && r.cut) r = fill(SESSIONS[model], true);
+    function make(code, model, days, ban) {
+      let r = fill(SESSIONS[model], false, ban);
+      if (r.items.length < MIN_EX && r.cut) r = fill(SESSIONS[model], true, ban);
       r.keys.forEach((k) => { seen[k] = (seen[k] || 0) + 1; });
-      events.push(...r.ev);
       const est = WARM + r.total;
-      if (minutes && r.items.length && est < minutes * 60 * SHORT_RATIO) shorts.push({ code: 'duree-courte', session: code, minutes: Math.round(est / 60) });
       // Groupe principal = celui du premier exercice (le mouvement principal) ; secondaires = les autres, dans l'ordre d'apparition.
-      const tops = [...new Set(r.items.map((it) => topOf(byId.get(it.ex).leaf)))];
-      return { code, main: tops[0], sec: tops.slice(1), freq: { days: [sp.days[i]], every: 1 }, items: r.items };
+      const t = [...new Set(r.items.map((it) => topOf(byId.get(it.ex).leaf)))];
+      return { r, est, s: { code, model, main: t[0], sec: t.slice(1), freq: { days, every: 1 }, minutes: Math.round(est / 60), items: r.items } };
+    }
+    return { a, minutes, byId, usable, cands, item, make };
+  }
+
+  function generate(answers, exercises) {
+    const X = setup(answers, exercises);
+    const sp = SPLITS[X.a.days];
+    const shorts = [];        // notes duree-courte : séances plus courtes que la durée demandée
+    const events = [];        // [groupe-remplace | groupe-omis, groupe] dans l'ordre des séances
+    const sessions = sp.list.map(([code, model], i) => {
+      const { r, est, s } = X.make(code, model, [sp.days[i]]);
+      events.push(...r.ev);
+      if (X.minutes && r.items.length && est < X.minutes * 60 * SHORT_RATIO) shorts.push({ code: 'duree-courte', session: code, minutes: Math.round(est / 60) });
+      return s;
     }).filter((s) => s.items.length);
     // Un groupe n'est signalé que s'il n'a aucun exercice dans le programme ; remplacé prime sur omis.
-    const covered = new Set(); sessions.forEach((s) => s.items.forEach((it) => covered.add(byId.get(it.ex).leaf)));
+    const covered = new Set(); sessions.forEach((s) => s.items.forEach((it) => covered.add(X.byId.get(it.ex).leaf)));
     const replaced = new Set(events.filter((e) => e[0] === 'groupe-remplace').map((e) => e[1]));
     const notes = []; const noted = new Set();
     for (const [code, group] of events) {
@@ -204,7 +214,28 @@
     return { split: sp.split, sessions, notes: notes.concat(shorts) };
   }
 
-  const api = { generate };
+  /* 1.2 (0.9.0) : remplaçants d'un exercice du programme. Même emplacement (même mouvement, donc même muscle), matériel coché,
+     le même matériel que l'exercice actuel d'abord. exclude : exercices déjà dans la séance. Rend des items prêts (séries, repos, effort). */
+  function alternatives(answers, exercises, it, exclude) {
+    const X = setup(answers, exercises);
+    const slot = String((it && it.slot) || ''); const key = slot.replace('*', ''); const sl = SLOTS[key];
+    if (!sl) return [];
+    const role = slot.endsWith('*') ? 'assist' : 'main';
+    const ban = new Set(exclude || []); ban.add(it.ex);
+    const cur = X.byId.get(it.ex);
+    const list = X.cands(sl).concat(sl.alt ? X.usable(sl.alt.ex) : []).filter((id, i, l) => !ban.has(id) && l.indexOf(id) === i);
+    const rank = (id) => (cur && X.byId.get(id).eq === cur.eq ? 0 : 1);
+    return list.map((id, i) => [rank(id), i, id]).sort((p, q) => p[0] - q[0] || p[1] - q[1]).map((x) => X.item(x[2], role, false, key).it);
+  }
+  /* 1.2 (0.9.0) : une séance du même modèle sans les exercices de ban (séance B, ou séance remplacée). null si le matériel ne le permet pas. */
+  function session(answers, exercises, model, code, days, ban) {
+    if (!SESSIONS[model]) return null;
+    const X = setup(answers, exercises);
+    const { s } = X.make(code, model, (days || []).slice(), new Set(ban || []));
+    return s.items.length ? s : null;
+  }
+
+  const api = { generate, alternatives, session };
   if (typeof window !== 'undefined') window.WLProg = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = Object.assign({ RULES, SLOTS, SESSIONS, SPLITS, HOLD, MIN_EX }, api);   // RULES, SLOTS… : pour test-programme.js seulement
 })();
