@@ -1,5 +1,24 @@
 # WorkLog : historique des versions
 
+## 0.10.0
+**Séries, repos, cardio, programme et sauvegarde sur Google Drive**
+- Saisie d’une série : une case « Série » à gauche du poids montre le numéro de la série. Un appui ouvre le menu du type : normale, échauffement (É), dégressive (D) ou échec (X), avec une courte explication sous chaque mot. Une série d’échauffement ne compte ni dans le volume, ni dans la force estimée, ni dans les records.
+- Un calcul tapé dans la case du poids (par exemple 20+2×15) reste écrit dans la case : le texte rétrécit, puis défile dans la case s’il est très long. Le résultat jaune reste visible dessous. Le calcul est gardé avec la série.
+- Record : quand tu soulèves plus lourd que jamais sur un exercice, un badge jaune « Record » s’allume sur la série validée.
+- Minuteur de repos : un interrupteur dans la création et la modification d’une séance, puis un temps de repos par exercice (1 min 30 par défaut). Après « Valider », un bandeau fin en bas affiche le temps restant, avec « +15 s » et « Terminer ». Il ne bloque rien, sans son ni vibration. Le repos réel est noté sur la série et se corrige dans « Modifier la série ».
+- Fiche exercice : les muscles sont sous le nom, dans leur couleur, avec « Voir plus ». En bas, chaque série des 2 derniers jours est dans un encadré : à gauche son type (touche pour le changer), à droite son poids (touche pour la modifier). « Voir toutes les séries » ouvre tout l’historique.
+- En bas de la fiche, deux pictogrammes : « Exercice pas apprécié » et « Exercice douloureux ». Un seul à la fois ; touche encore pour retirer. Tes nouveaux programmes évitent cet exercice, et WorkLog propose de le remplacer dans tes séances.
+- Corriger le poids d’une série faite aujourd’hui change aussi les séries encore à faire, aujourd’hui et dans la prochaine séance prévue.
+- Cardio : Course, Marche, Vélo, Rameur, Elliptique et Natation (crawl), chacun avec son animation 3D. Seule la durée est obligatoire. Allure, vitesse, temps aux 500 m ou aux 100 m et distance en natation se calculent pendant la saisie.
+- Programme : nouvel objectif « Perte de poids » (musculation, deux séances de cardio et un conseil nutrition différent à chaque séance). Trois programmes connus en un geste : Full body débutant, Haut / Bas et Push / Pull / Legs. Tes exercices favoris sont choisis en premier.
+- Le programme suit des cycles de 4 à 6 semaines (« Semaine 3 sur 5 »), la dernière plus légère. À la fin, une carte « Bilan du cycle » sur l’accueil propose des changements, à accepter un par un.
+- Quand tu fais 2 répétitions de plus que prévu deux séances de suite, la charge proposée monte (« ↑ +2,5 kg » ; touche pour savoir pourquoi). Pour un travail lourd, 2 séries d’échauffement sont proposées avant.
+- Pastilles de couleur : dans la séance du jour, elles comparent tes séries à celles prévues ; dans une séance du programme, elles montrent tes séries de la semaine pour ce muscle. « Explication pastille » dit ce que veut dire chaque couleur.
+- « Remplacer » dans la modification de n’importe quelle séance : 3 exercices du même muscle, tes favoris d’abord.
+- Création de séance : la carte glisse en douceur. Lâchée au niveau d’une autre, elle s’y lie ; un peu au-dessus ou en dessous, elle se place avant ou après.
+- Sauvegarde : dans Réglages, choisis ton NAS ou ton Google Drive. « Comment faire ? » explique les 5 étapes et donne le script à copier. L’envoi est automatique quand il y a du réseau ; en cas d’échec, une pastille rouge apparaît sur l’engrenage et « Relancer la sauvegarde » renvoie tout. L’adresse et le mot de passe restent sur le téléphone.
+- Corrections : toucher un jour de la semaine sur l’accueil ouvre le calendrier sur ce jour ; « = stable » a la même largeur que les hausses dans Progrès ; le fond de l’animation 3D de la fiche est le même gris que les aperçus ; la fenêtre « Placer dans une séance » ne défile plus de côté ; le message « Annuler » ne bloque plus les boutons qu’il recouvre ; nouvelle icône pour les étirements.
+
 ## 0.9.0
 **Icônes, nouvel accueil et programme repensé**
 - Chaque séance a une petite icône dessinée au trait, dans la couleur de son groupe musculaire : dans Séances, dans les dossiers et dans « Prévu aujourd’hui ». Tu peux la choisir en créant la séance, ou la laisser se mettre toute seule.

@@ -43,15 +43,17 @@
       avance: { main: C([3, 4], [8, 15], [60, 90], [60, 75], [6.5, 8]), assist: C([3, 3], [10, 15], [60, 90], [60, 75], [6.5, 8]) },
     },
   };
+  /* 0.10.0 : perte de poids = musculation d'hypertrophie gardée lourde (le muscle reste pendant le déficit), cardio ajouté par l'app. */
+  RULES.perte = RULES.masse;
   /* Exercices tenus (durée) : secondes par série, bornes par objectif ; débutant = min, intermédiaire = milieu, avancé = max. */
-  const HOLD = { force: [20, 40], masse: [30, 45], endurance: [30, 60], forme: [30, 45] };
+  const HOLD = { force: [20, 40], masse: [30, 45], endurance: [30, 60], forme: [30, 45], perte: [30, 45] };
   /* Temps estimé : échauffement général, une série, installation (exercice principal : séries d'échauffement comprises). */
   const WARM = 300; const SET_S = 45; const SETUP = { main: 150, assist: 60 };
   const SHORT_RATIO = 0.75;               // durée estimée (WARM + temps des exercices) < 75 % de la durée demandée : note duree-courte
   const MIN_EX = 3;                       // une séance garde au moins 3 exercices, même si la durée demandée est courte
   const DEFAULT_MIN = 60;                 // durée non précisée
   const MINUTES = [30, 45, 60, 90];
-  const GOALS = ['force', 'masse', 'endurance', 'forme'];
+  const GOALS = ['force', 'masse', 'endurance', 'forme', 'perte'];
   const LEVELS = ['debutant', 'intermediaire', 'avance'];
   const EQUIP_KEYS = ['pdc', 'halteres', 'barre', 'ez', 'kettlebell', 'machine', 'poulie', 'elastique', 'smith', 'ballon', 'trx'];
   const NO_PCT = new Set(['pdc', 'elastique', 'trx']);   // pas de 1RM chiffrable : effort ressenti seulement
@@ -156,7 +158,9 @@
       const sec = c.s * (hold ? holdDur + 15 : SET_S) + (c.s - 1) * c.rest + SETUP[role];
       return { it: { ex: id, sets, rest: c.rest, rpe: c.rpe, pct: hold || NO_PCT.has(e.eq) ? null : c.pct, slot: slot + (role === 'assist' ? '*' : '') }, sec };
     }
-    const cands = (sl) => usable(a.level === 'debutant' && sl.deb ? sl.deb.concat(sl.ex) : sl.ex);
+    // 0.10.0 : exercices favoris (fav: true) essayés en premier, l'ordre de la liste est gardé sinon.
+    const favFirst = (l) => l.filter((id) => byId.get(id).fav).concat(l.filter((id) => !byId.get(id).fav));
+    const cands = (sl) => favFirst(usable(a.level === 'debutant' && sl.deb ? sl.deb.concat(sl.ex) : sl.ex));
     /* Remplit une séance : emplacements dans l'ordre, tant que la durée le permet (compact : séries et repos au minimum,
        exactement MIN_EX exercices, même si la durée est dépassée). ban : exercices à ne pas reprendre (séance B, séance remplacée). */
     function fill(slots, compact, ban) {

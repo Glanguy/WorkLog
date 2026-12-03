@@ -625,6 +625,7 @@ input[type="datetime-local"], input[type="date"] { -webkit-appearance: none; app
 input[type="datetime-local"]::-webkit-date-and-time-value, input[type="date"]::-webkit-date-and-time-value { text-align: left; margin: 0; }
 .dialog { box-sizing: border-box; max-width: 100%; }
 .dialog.sheet > * { min-width: 0; }
+.dialog.sheet { overflow-x: hidden; }   /* 0.10.0 : jamais de défilement de gauche à droite dans une fenêtre */
 
 /* Poids : au poids du corps, un bouton + / − devant le lest. */
 .wbox { display: flex; align-items: stretch; min-width: 0; }
@@ -1690,11 +1691,11 @@ body.kb-open #app { padding-bottom: 60vh; }
 .dialog.sheet.when { gap: 8px; }
 .when .row.sm { min-height: 48px; }
 /* 0.9.0 : image de la fiche en taille réelle (nette) */
-.ex-top.big .ex-media { position: relative; display: block; width: 100%; height: 196px; padding: 0; border: 0; border-radius: 28px; overflow: hidden; background: #F4F4F6; }
+.ex-top.big .ex-media { position: relative; display: block; width: 100%; height: 196px; padding: 0; border: 0; border-radius: 28px; overflow: hidden; background: var(--card2); }
 .ex-top.big .ex-media > img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .ex-top.big .ex-media .flip { position: absolute; inset: 0; }
 .ex-top.big .ex-media .flip img { object-fit: contain; }
-.ex-top.big .ex-thumb canvas.m3d.big.ex3d { display: block; width: 100%; height: 240px; aspect-ratio: auto; max-width: none; border-radius: 28px; background: #F4F4F6; }
+.ex-top.big .ex-thumb canvas.m3d.big.ex3d { display: block; width: 100%; height: 240px; aspect-ratio: auto; max-width: none; border-radius: 28px; background: var(--card2); }   /* 0.10.0 : même gris que les aperçus de liste */
 /* 0.9.0 : « Facultatif » toujours à droite du libellé, même couleur et même taille partout */
 .fld > label, .fld-btn .fld-l { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .fld > label .opt, .fld-btn .fld-l .opt, .sec-h .opt, .dialog.sheet.when .shh .opt { color: var(--lav); font: 600 13px var(--font); }
@@ -1702,7 +1703,7 @@ body.kb-open #app { padding-bottom: 60vh; }
 .prog-pills { flex-wrap: nowrap; }
 .prog-pills .pill { flex: 1 1 0; min-width: 0; justify-content: center; white-space: nowrap; }
 .prog-ex > .grow-row { display: flex; flex-wrap: nowrap; align-items: center; }
-.prog-ex > .grow-row > .trend { flex: none; }
+.prog-ex > .grow-row > .trend { flex: none; width: 116px; padding: 0 8px; text-align: center; white-space: nowrap; }   /* 0.10.0 : même largeur pour « = Stable » et les hausses, cartes alignées */
 /* 0.9.0 : journée du calendrier — « Refaire aujourd’hui » reste en bas de l'écran en descendant, puis se pose en dernier
    sous « Séances faites » (même écart) ; la ligne « Séances faites » du bas disparaît quand un jour est ouvert */
 .cal-redo { position: sticky; left: auto; right: auto; bottom: calc(env(safe-area-inset-bottom) + 96px); }
@@ -1754,7 +1755,7 @@ body.kb-open #app { padding-bottom: 60vh; }
 .pq-opt .bd { min-width: 0; overflow-wrap: anywhere; }
 /* 0.9.0 : accueil, semaine en 7 pastilles (maquette B) */
 .wk7 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
-.wk7 .wd { display: grid; justify-items: center; align-content: start; gap: 4px; min-width: 0; min-height: 76px; padding: 8px 0; border-radius: 22px; background: var(--card); color: var(--ink2); font-size: 12px; font-weight: 600; }
+.wk7 .wd { border: 0; font: inherit; cursor: pointer; display: grid; justify-items: center; align-content: start; gap: 4px; min-width: 0; min-height: 76px; padding: 8px 0; border-radius: 22px; background: var(--card); color: var(--ink2); font-size: 12px; font-weight: 600; }
 .wk7 .wd b { font-size: 18px; font-weight: 700; color: var(--ink); }
 .wk7 .wd i { width: 7px; height: 7px; border-radius: 50%; background: transparent; }
 .wk7 .wd.today { background: var(--acc); color: var(--on-acc); }
@@ -1762,3 +1763,153 @@ body.kb-open #app { padding-bottom: 60vh; }
 .wk7 .wd.today i { background: var(--on-acc); }
 .wk7 .wd.plan i { background: var(--muted); }
 .pq.pq-res { padding-bottom: 110px; }
+/* 0.10.0 : le message ne bloque plus les boutons qu'il recouvre ; seul « Annuler » reste touchable. */
+#toast .t { pointer-events: none; }
+#toast .t button { pointer-events: auto; min-height: 44px; }
+/* 0.10.0 (maquette v2, panneau 1) : case « Série » à gauche du poids ; libellés à la même hauteur, chiffres sur la même ligne de base */
+.bigboxes.three, .qs-wrap.three { grid-template-columns: 76px 1fr 1fr; gap: 10px; }
+.bigbox.tybox { cursor: pointer; font: inherit; color: var(--ink); text-align: left; padding-right: 8px; }
+.tybox .ty-row { display: flex; align-items: center; height: 48px; }
+.tybox .ty-v { font: 900 40px/1 var(--font); letter-spacing: -.035em; }
+.tybox .ty-v.l { color: var(--lav); }
+.tybox .ty-chv { position: absolute; left: 14px; bottom: 6px; color: var(--muted); display: flex; }
+.tybox .ty-chv .ic { width: 14px; height: 14px; stroke-width: 2.4; }
+.qs.tybox { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; position: relative; padding: 0; }
+.qs.tybox .ty-row { width: 100%; height: auto; min-height: 40px; justify-content: center; background: rgba(10, 10, 15, .32); border-radius: 28px; }
+.qs.tybox .ty-v { font-size: 26px; font-weight: 900; }
+.qs.tybox .ty-chv { position: static; justify-content: center; color: #EFEBFF; }
+.quick .qs.tybox .ty-v.l { color: var(--acc); }
+/* Calcul long : il ne sort jamais de la case ; le résultat jaune a sa propre ligne, plus bas */
+.bigbox.has-calc { padding-bottom: 28px; }
+.bigbox.has-calc .big-prev { bottom: 7px; }
+.qs-v.calc { min-width: 0; max-width: 100%; overflow: hidden; }
+.qs-v.calc.s26 { font-size: 22px; } .qs-v.calc.s20 { font-size: 18px; } .qs-v.calc.s16 { font-size: 16px; letter-spacing: 0; }
+.wscroll { display: block; overflow-x: auto; white-space: nowrap; scrollbar-width: none; direction: rtl; text-align: center; }
+.wscroll::-webkit-scrollbar { display: none; }
+.wscroll > span { direction: ltr; unicode-bidi: isolate; display: inline-block; }
+.qs-res { min-height: 18px; font-size: 13px; font-weight: 800; color: var(--acc); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.qs-res:empty { display: none; }
+/* Menu « Type de série » : lettre centrée dans sa pastille, explication sous chaque mot */
+.tyopts { display: grid; gap: 8px; margin-bottom: 8px; }
+.tyopt { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 72px; padding: 8px 12px 8px 8px; border: 0; border-radius: 20px; background: var(--card2); color: var(--ink); font: inherit; text-align: left; }
+.tyopt.on { box-shadow: inset 0 0 0 2px var(--acc); }
+.tyopt .tylt { width: 40px; height: 40px; border-radius: 13px; background: var(--s3, #2A2A37); display: grid; place-items: center; font: 800 20px/1 var(--font); flex: none; }
+.tyopt.on .tylt { background: var(--acc); color: var(--on-acc); }
+.tyopt .mt { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.tyopt .mt b { font-size: 16px; }
+.tyopt .mt span { font-size: 13px; color: var(--muted); }
+.tyopt .rad { width: 24px; height: 24px; border-radius: 50%; box-shadow: inset 0 0 0 2px #4A4A66; display: grid; place-items: center; flex: none; }
+.tyopt.on .rad { background: var(--acc); color: var(--on-acc); box-shadow: none; }
+.tyopt .rad .ic { width: 14px; height: 14px; stroke-width: 3.4; }
+/* Panneau 2 : séries de l'exercice en encadrés à 2 zones (type | modifier) */
+.sers { display: grid; gap: 8px; }
+.ser { display: grid; grid-template-columns: 64px 1fr; min-height: 68px; border-radius: 22px; background: var(--card2); border: 1px solid var(--line); overflow: hidden; }
+.ser.one { grid-template-columns: 1fr; }
+.ser .ty { display: grid; place-items: center; border: 0; border-right: 1px solid var(--line); background: rgba(255, 255, 255, .04); color: var(--ink); font: 800 22px/1 var(--font); }
+.ser .ty.l { color: var(--lav); }
+.ser .mod { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; padding: 8px 12px 8px 14px; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; }
+.ser .mod .t { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.ser .mod b { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ser .mod small { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ser .mod > .ic { width: 18px; height: 18px; color: var(--muted); flex: none; }
+.ser.e .mod b { color: var(--ink2); }
+/* Record : badge jaune et éclat d'une seconde, rien de bloquant */
+.rec { flex: none; background: var(--acc); color: var(--on-acc); font: 800 12px/1 var(--font); padding: 5px 10px; border-radius: 12px; letter-spacing: .02em; animation: rec-flash 1s cubic-bezier(.32, .72, 0, 1) 1; }
+@keyframes rec-flash { 0% { box-shadow: 0 0 0 0 rgba(230, 255, 43, .7); transform: scale(1.15); } 100% { box-shadow: 0 0 0 12px rgba(230, 255, 43, 0); transform: scale(1); } }
+.saved-line .copyline .rec { margin-left: auto; }
+/* Fiche : muscles sous le nom, dans la couleur de leur catégorie */
+.ex-id .mchips { margin-top: 6px; }
+.mchip:not(.main):not(.more) { border-color: var(--c, var(--lav-mid)); color: var(--c, var(--muted)); }
+/* Avis sur l'exercice, tout en bas */
+.card.avis { display: grid; gap: 12px; }
+.pics { display: flex; gap: 16px; justify-content: center; }
+.pk { width: 112px; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 8px 10px; border: 1.5px solid var(--acc); border-radius: 16px; background: transparent; color: var(--acc); font: inherit; }
+.pk.off { border-color: #3a3848; color: var(--muted); }
+.pk .pkic { width: 56px; height: 56px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+.pk span { font-size: 12px; text-align: center; line-height: 1.25; }
+.card.avis .hint { text-align: center; }
+@media (prefers-reduced-motion: reduce) { .rec { animation: none; } }
+/* 0.10.0 (panneau 3) : minuteur de repos — bandeau fin au-dessus de la barre du bas ; la saisie reste utilisable */
+.rtimer { position: fixed; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 82px); z-index: 39; height: 56px; border-radius: 28px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 20px; overflow: hidden;
+  background: rgba(16, 16, 24, .72); -webkit-backdrop-filter: blur(28px) saturate(180%); backdrop-filter: blur(28px) saturate(180%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 0 0 1px rgba(255, 255, 255, .1), 0 10px 28px -8px rgba(0, 0, 0, .55); }
+.rtimer[hidden] { display: none; }
+.tabbar.off ~ .rtimer { bottom: calc(env(safe-area-inset-bottom) + 10px); }
+.rtimer .kicker { color: var(--muted); }
+.rtimer .rt-left { flex: 1; font: 800 24px/1 var(--font); font-variant-numeric: tabular-nums; }
+.rtimer .rt-b { min-height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: rgba(255, 255, 255, .12); color: var(--ink); font: 600 14.5px var(--font); white-space: nowrap; }
+.rtimer .rt-bar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--acc); }
+body.resting #app { padding-bottom: calc(env(safe-area-inset-bottom) + 180px) !important; }
+/* Éditeur de séance : interrupteur et temps de repos par exercice */
+.swrow { display: flex; align-items: center; gap: 12px; margin: 14px 0 0; padding: 12px 14px; min-height: 68px; border-radius: 22px; background: var(--card); border: 1px solid var(--line); }
+.swrow .t { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.swrow .t b { font-size: 17px; }
+.swrow .t span { font-size: 13.5px; color: var(--muted); }
+.sw { position: relative; flex: none; width: 51px; height: 31px; border: 0; border-radius: 16px; background: var(--s3, #2A2A37); padding: 0; transition: background .2s cubic-bezier(.32, .72, 0, 1); }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; transition: transform .2s cubic-bezier(.32, .72, 0, 1); }
+.sw[aria-checked="true"] { background: var(--acc); }
+.sw[aria-checked="true"]::after { transform: translateX(20px); background: var(--on-acc); }
+.restchip { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; margin-right: 4px; border: 0; border-radius: 22px; background: transparent; box-shadow: inset 0 0 0 1.5px var(--s3, #2A2A37); color: var(--ink); font: 600 14px var(--font); white-space: nowrap; align-self: center; }
+.restchip .ic { width: 16px; height: 16px; }
+@media (prefers-reduced-motion: reduce) { .sw, .sw::after { transition: none; } }
+/* 0.10.0 (panneau 5) : programme — semaine du cycle, pastilles, progression, nutrition, bilan */
+.sess-cyc { margin: 6px 0 0; font-size: 15px; color: var(--ink2); }
+.cyc { display: grid; gap: 6px; margin: 8px 0 4px; }
+.cyc .dots { display: flex; gap: 6px; }
+.cyc .dots i { flex: 1; height: 6px; border-radius: 3px; background: var(--s3, #2A2A37); }
+.cyc .dots i.on { background: var(--acc); }
+.cyc .dots i.cur { background: none; box-shadow: inset 0 0 0 2px var(--acc); }
+.cyc-n { margin: 0 2px; font-size: 13.5px; color: var(--muted); }
+.xsub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.wpill { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 50%; }
+.wpill.g { background: #3EE0B5; } .wpill.o { background: #FFA54A; } .wpill.r { background: #FF6B6B; }
+.c-g { color: #3EE0B5; } .c-o { color: #FFA54A; } .c-r { color: #FF6B6B; }
+.xcard:has(.xextra), .xcard:has(.why) { flex-wrap: wrap; }
+.xextra { flex-basis: 100%; padding-left: 90px; margin: -6px 0 0; }
+.lkcells .xextra { padding-left: 0; }
+.xl { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: transparent; font: 600 13px var(--font); color: var(--ink2); text-decoration: underline; text-underline-offset: 3px; text-align: left; }
+.xcard.xexp .xextra { padding: 4px 6px 4px 90px; }
+.expl { display: grid; gap: 8px; font-size: 14px; line-height: 1.4; color: var(--ink2); padding: 0 0 6px; }
+.expl .btn { min-height: 48px; margin-top: 4px; }
+.pw { flex: none; display: grid; justify-items: end; gap: 0; min-height: 44px; padding: 0 4px; border: 0; background: transparent; color: var(--ink); text-align: right; font: inherit; align-self: center; }
+.pw b { font: 700 17px var(--font); }
+.pw u { text-decoration: none; font: 700 15px var(--font); color: var(--acc); }
+.why { flex-basis: 100%; margin: 2px 6px 4px 90px; padding: 10px 14px; border-radius: 18px; background: var(--card2); font-size: 14px; color: var(--ink2); }
+.why[hidden] { display: none; }
+.nut { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 0; padding: 8px 8px 8px 14px; border-radius: 22px; background: var(--card); box-shadow: inset 0 0 0 1.5px var(--acc); }
+.nut .t { flex: 1; min-width: 0; display: grid; gap: 2px; padding-top: 6px; }
+.nut .kicker { color: var(--acc); }
+.nut .l { font-size: 14.5px; color: #fff; }
+.nut .l.one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nut .cap { flex: none; display: grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 22px; background: var(--card2); color: var(--ink); font: 700 16px var(--font); }
+.nut .cap .ic.up { transform: rotate(180deg); }
+.cyc-card { display: grid; gap: 10px; }
+.cyc-sum h2 { font: 800 24px/1.1 var(--font); letter-spacing: -.02em; }
+.cyc-sum p { color: var(--ink2); font-size: 15px; margin: 2px 0 0; }
+.bl { display: grid; gap: 10px; }
+.pq-t2 { margin-top: 22px; }
+/* 0.10.0 : question 1 plus longue (programmes connus) : sous un seul bouton fixe, pas de grand vide en bas */
+.pq:has(.pq-foot > .btn:only-child) { padding-bottom: 60px; }
+/* 0.10.0 : glisser dans la création de séance — la carte se soulève, la place visée s'ouvre en douceur, la cible à lier s'allume */
+.lkcell.dragging { scale: 1.03; }
+.lk-ph { animation: ph-in .2s cubic-bezier(.32, .72, 0, 1); transform-origin: top; }
+@keyframes ph-in { from { opacity: 0; transform: scaleY(.6); } }
+.lkgrid.sorting .lkcell:not(.dragging) { transition: box-shadow .15s, background-color .15s; }
+.lkcell.dz-left, .lkcell.dz-right { background-color: rgba(230, 255, 43, .08); }
+@media (prefers-reduced-motion: reduce) { .lk-ph { animation: none; } .lkcell.dragging { scale: none; } }
+/* 0.10.0 (panneau 7) : sauvegarde Google Drive — pastille rouge sur l'engrenage après un échec, état, guide */
+.iconbtn.gearbtn { position: relative; }
+.iconbtn.gearbtn.bad::after { content: ""; position: absolute; top: 6px; right: 5px; width: 12px; height: 12px; border-radius: 50%; background: #FF6B6B; border: 2px solid var(--paper, #0A0A0F); }
+.card.nas .st { display: flex; gap: 10px; align-items: center; margin: 10px 0; padding: 10px 14px; border-radius: 18px; background: var(--card2); font-size: 14.5px; }
+.card.nas .st .ic { width: 18px; height: 18px; color: var(--acc); flex: none; }
+.card.nas .st .dot { width: 10px; height: 10px; border-radius: 50%; background: #FF6B6B; flex: none; }
+ol.steps { display: grid; gap: 10px; margin: 6px 0 10px; padding: 0; counter-reset: s; }
+ol.steps li { list-style: none; display: flex; gap: 12px; align-items: flex-start; font-size: 15px; color: var(--ink2); line-height: 1.35; }
+ol.steps li::before { counter-increment: s; content: counter(s); width: 28px; height: 28px; border-radius: 50%; background: var(--s3, #2A2A37); color: var(--ink); display: grid; place-items: center; font: 800 14px var(--font); flex: none; }
+pre.code { margin: 0 0 10px; padding: 12px 14px; border-radius: 16px; background: #0A0A0F; color: var(--ink2); font: 500 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre; overflow-x: auto; }
+/* 0.10.0 (panneau 4) : cardio — valeurs calculées sous la saisie, bassin 25 / 50 m */
+.calcd:empty { display: none; }
+.calcd { display: grid; gap: 6px; margin: 10px 0 4px; }
+.calcd .cvs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.calcd .cv { display: grid; gap: 2px; padding: 10px 14px 12px; border-radius: 20px; background: var(--card); border: 1px solid var(--line); min-width: 0; }
+.calcd .cv b { font: 800 24px/1.1 var(--font); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.seg.pool { margin-bottom: 0; }
