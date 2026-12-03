@@ -14,7 +14,7 @@
   const BACKUP_KEY = 'worklog.backup.v1';
   const ARCHIVE_KEY = 'worklog.archive.v1';
   const DATA_V = 2;
-  const APP_VERSION = '0.10.0';
+  const APP_VERSION = '0.10.1';
   const SYNC_KEY = 'worklog.sync.v1';   // connexion au NAS : jeton et suivi, gardés sur ce téléphone uniquement
   const LANG_KEY = 'worklog.lang';
   const NS = 'http://www.w3.org/2000/svg';
@@ -1509,7 +1509,7 @@
      de base), pour que le glisser « retour » ne marche que sur les pages avec une flèche. */
   const TAB_VIEWS = new Set(['home', 'library', 'seances', 'progress']);
   const isTabEntry = (e) => !!e && TAB_VIEWS.has(e.view) && !(e.view === 'library' && e.arg && e.arg.pick);
-  function tabGo(view) {
+  function tabGo(view, arg) {   // 0.10.1 : arg facultatif (jour du calendrier ouvert depuis l'accueil)
     const top = S.stack[S.stack.length - 1];
     if (top && top.view === view && !(top.arg && top.arg.pick)) {
       // Toucher l'onglet où l'on est : retour à sa page de base (recherche, filtres et groupe effacés).
@@ -1524,10 +1524,10 @@
     // l'onglet d'avant (le geste « retour » ne sert que sur les pages qui ont la flèche).
     leave(() => {
       S.navAnim = 'fade'; const n = S.stack.length - 1;
-      if (n > 0) { S.tabTo = view; history.go(-n); return; }
+      if (n > 0) { S.tabTo = { view, arg: arg || null }; history.go(-n); return; }
       snapshot(); S.navAnim = null;
-      const entry = { view, arg: null, ui: null }; S.stack = [entry];
-      history.replaceState({ i: 0, view, arg: null }, ''); render(entry, 'fade');
+      const entry = { view, arg: arg || null, ui: null }; S.stack = [entry];
+      history.replaceState({ i: 0, view, arg: entry.arg }, ''); render(entry, 'fade');
     });
   }
   /* Exercice à faire maintenant dans la séance du jour : le premier de la liste qui n'a pas encore
@@ -1815,9 +1815,9 @@
     const st = ev.state && typeof ev.state.i === 'number' ? ev.state : { i: 0, view: 'home', arg: null };
     const i = Math.max(0, st.i | 0);
     if (S.tabTo && i === 0) {   // arrivée sur la page de base après un changement d'onglet (tabGo)
-      const entry = { view: S.tabTo, arg: null, ui: null }; S.tabTo = null;
+      const entry = { view: S.tabTo.view, arg: S.tabTo.arg, ui: null }; S.tabTo = null;
       const anim = S.navAnim; S.navAnim = null;
-      S.stack = [entry]; history.replaceState({ i: 0, view: entry.view, arg: null }, ''); render(entry, anim);
+      S.stack = [entry]; history.replaceState({ i: 0, view: entry.view, arg: entry.arg }, ''); render(entry, anim);
       return;
     }
     const cur = S.stack.length - 1;
@@ -2043,7 +2043,7 @@
       let col = null;
       if (es.length) { const g = GROUPS.get(getEx(es[0].exerciseId).leaf); col = icColor(g && Object.hasOwn(SESS_IC, g.top) ? g.top : 'mixte'); }
       const state = es.length ? T('séance faite') : plan ? T('séance prévue') : '';
-      return h('button', { type: 'button', class: 'wd' + (k === tk ? ' today' : '') + (es.length ? ' done' : plan ? ' plan' : ''), onclick: () => go('calendar', { day: k }),
+      return h('button', { type: 'button', class: 'wd' + (k === tk ? ' today' : '') + (es.length ? ' done' : plan ? ' plan' : ''), onclick: () => { S.progTab = 'cal'; tabGo('progress', { day: k }); },
         'aria-label': [long[i] + ' ' + dt.getDate(), k === tk ? T('aujourd’hui') : '', state].filter(Boolean).join(', ') },
       h('span', { text: short[i] }), h('b', { text: String(dt.getDate()) }), h('i', { style: col && k !== tk ? { background: col } : null }));
     }));

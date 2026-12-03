@@ -1,5 +1,9 @@
 # WorkLog : historique des versions
 
+## 0.10.1
+**Correction : retour à la barre du bas depuis le calendrier**
+- Sur l’accueil, toucher un autre jour de la semaine ouvre maintenant l’onglet Progrès, sur le calendrier de ce jour. La barre du bas reste visible : tu peux changer d’onglet sans quitter l’application.
+
 ## 0.10.0
 **Séries, repos, cardio, programme et sauvegarde sur Google Drive**
 - Saisie d’une série : une case « Série » à gauche du poids montre le numéro de la série. Un appui ouvre le menu du type : normale, échauffement (É), dégressive (D) ou échec (X), avec une courte explication sous chaque mot. Une série d’échauffement ne compte ni dans le volume, ni dans la force estimée, ni dans les records.
