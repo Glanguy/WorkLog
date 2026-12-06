@@ -73,6 +73,30 @@
   const cyl = (a, b, r, col, o) => Object.assign({ k: 'cyl', a, b, r, col }, o);
   const box = (c, s, col, o) => Object.assign({ k: 'box', c, s, col }, o);
   const DARK = [0.17, 0.17, 0.19], GREY = [0.36, 0.36, 0.40], SEAT = [0.25, 0.24, 0.28], RUB = [0.10, 0.10, 0.11];
+  /* 0.11.0 : machines écrites pour WorkLog avec Forma (models/mat/*.bin), aux 5 couleurs de l'app ; pièces calculées ici aux mêmes couleurs. */
+  const MESH = (m, c, o) => Object.assign({ k: 'mesh', m, c }, o);
+  const WL = { sombre: [0.086, 0.086, 0.114], chassis: [0.125, 0.125, 0.161], violet: [0.357, 0.231, 1.0], lilas: [0.675, 0.627, 1.0], jaune: [0.902, 1.0, 0.169] };
+  /* Tapis de course : dessus de la bande à TB du sol. En pente k (0,10 = 10 %), le bâti tourne autour de l'arrière de ses pieds arrière (z = TZ)
+     et les pieds de relevage avant le portent. beltY : hauteur de la bande à la profondeur z. */
+  const TB = 0.20, TZ = -0.87;
+  const beltY = (k, z) => { const a = Math.atan(k); return TB * Math.cos(a) + (z - TZ) * Math.sin(a); };
+  const rx = (v, a) => [v[0], v[1] * Math.cos(a) + v[2] * Math.sin(a), -v[1] * Math.sin(a) + v[2] * Math.cos(a)];   // vecteur incliné de a vers le haut (pointe du pied)
+  /* Pose de course ou de marche au sol posée sur la bande : bassin et appuis montés de la hauteur de la bande sous eux, pied à plat incliné comme elle. */
+  const onBelt = (P, k) => {
+    const a = Math.atan(k); const o = Object.assign({}, P, { float: true, pelvis: [P.pelvis[0], P.pelvis[1] + beltY(k, P.pelvis[2]), P.pelvis[2]] });
+    for (const id of ['lL', 'lR']) {
+      const L = P[id]; if (!L || !L.at) continue; const n = Object.assign({}, L, { at: [L.at[0], L.at[1] + beltY(k, L.at[2]), L.at[2]] });
+      if (a && L.foot === 'flat') { n.foot = { toe: rx(L.toe || [0, 0, 1], a), up: rx([0, 1, 0], a) }; delete n.toe; } else if (a && L.foot && L.foot.toe) n.foot = { toe: rx(L.foot.toe, a), up: rx(L.foot.up, a) };
+      o[id] = n;
+    }
+    return o;
+  };
+  const treadProps = (k) => [fn(() => {
+    const a = Math.atan(k), s = Math.sin(a), c = Math.cos(a);
+    const out = [MESH('tapis', [0, -TZ * s, TZ - TZ * c], { part: 'frame', x: [1, 0, 0], y: [0, c, -s], z: [0, s, c] })];
+    if (k) out.push(MESH('tapis', [0, 0, 0], { part: 'pied' }));   // pieds de relevage avant (pente)
+    return out;
+  })];
   /* Main fermée sur une poignée au point G : doigts d, paume n (vers la poignée), comme grip() dans exercices-3d-muscu.js. */
   const grip = (G, d, n, o) => { const l = Math.hypot(...d); d = d.map((v) => v / l); const k = n[0] * d[0] + n[1] * d[1] + n[2] * d[2]; n = n.map((v, i) => v - k * d[i]); const m = Math.hypot(...n); n = n.map((v) => v / m);
     return Object.assign({ at: G.map((v, i) => v - 0.075 * d[i] - 0.028 * n[i]), hand: { d, n }, close: 1 }, o); };
@@ -82,6 +106,61 @@
   const PED = 0.032;   // du dessus de la pédale au centre de l'avant-pied (1,6 cm) + demi-épaisseur de la pédale
   const onPedal = (P, b, o) => { const f = [0, -SN(b), CS(b)], u = [0, CS(b), SN(b)]; const ball = P.map((v, i) => v + PED * u[i]);
     return Object.assign({ at: ball.map((v, i) => v + 0.084 * u[i] - 0.150 * f[i]), foot: { toe: f, up: u }, p: [0, 0.2, 1] }, o); };
+  /* Stepmill (0.11.0) : marches de SR de haut et SD de giron qui descendent vers l'arrière. Marche d'arrivée (phase 0) : dessus à SMY, bord arrière en z = 0.
+     Les marches suivent l'avant-pied d'appui (celui qui est sur la ligne des marches) : le pied ne glisse jamais sur sa marche. */
+  const SR = 0.20, SD = 0.33, SMY = 0.70, SMB = [0.716, 0.19];   // centre de l'avant-pied posé sur la marche d'arrivée (hauteur, profondeur)
+  const SMH = -0.495, SMT = 0.39;   // face avant du caisson arrière et face arrière de la tour : les marches entrent dedans
+  const stairProps = [fn((C) => {
+    let best = null;
+    for (const sd of ['L', 'R']) { const b = C.J['ball' + sd]; const r = b[1] - (SMB[0] + (b[2] - SMB[1]) * SR / SD); if (!best || r < best.r) best = { r, b }; }   // pied d'appui : le plus bas par rapport à la ligne des marches
+    const f = (((SMB[1] - best.b[2]) / SD) % 1 + 1) % 1;
+    const out = [MESH('stepmill', [0, 0, 0], { part: 'frame' }), MESH('stepmill', [0, 0, 0], { part: 'rampes', held: true })];
+    for (let k = -3; k <= 1; k++) { const z = SD * (k - f); if (z + SD > SMH && z < SMT) out.push(MESH('stepmill', [0, SMY + SR * (k - f), z], { part: 'marche' })); }
+    return out;
+  })];
+  /* Mains posées sur les rampes (parallèles à l'escalier, prise en (±0,33 ; 1,38 ; 0,10)) : jointures le long de la rampe, paume dessus. */
+  const SMR = [0, 0.518, 0.855];
+  const railHand = (s) => grip([s * 0.33, 1.38, 0.10], [s * 0.5, -0.74, 0.45], [-s * 0.83, -0.56, 0], { p: [s * 0.6, -0.2, -1], close: 0.8 });
+  const tipFoot = (b) => ({ toe: [0, -SN(b), CS(b)], up: [0, CS(b), SN(b)] });   // pied incliné de b degrés (+ : pointe en bas)
+  // Pied d'appui à l'arrivée (droit) : à plat, cheville à 10 cm au-dessus de la marche ; pied arrière : talon décollé de 20° sur l'avant-pied, une marche plus bas.
+  const STAIR_A = { float: true, pelvis: [0, 1.41, -0.06], rot: [8, 4, 0], neck: [-6, 0, -3],
+    lR: { at: [-0.09, 0.80, 0.04], p: [0, 0, 1], foot: 'flat', toe: [0, 0, 1] },
+    lL: { at: [0.09, 0.654, -0.252], p: [0, 0, 1], foot: tipFoot(20), toes: 20 },
+    aL: railHand(1), aR: railHand(-1) };
+  const STAIR_B = { float: true, pelvis: [0, 1.52, -0.09], rot: [8, 0, 0], neck: [-6, 0, 0],
+    lR: { at: [-0.09, 0.74, -0.059], p: [0, 0, 1], foot: 'flat', toe: [0, 0, 1] },
+    lL: { at: [0.09, 1.00, -0.27], p: [0, 0, 1], foot: tipFoot(0), toes: 10 },
+    aL: railHand(1), aR: railHand(-1) };
+  /* Corde à sauter (0.11.0) : petits sauts sur l'avant des pieds, poignets qui font tourner la corde (petit cercle des mains vers l'avant).
+     La corde suit les mains : son point le plus éloigné tourne autour de l'axe des poignées (au-dessus de la tête, devant, sous les pieds, derrière),
+     à l'angle du cercle des poignets (écart à leur position moyenne ROPE_V0 par rapport à l'épaule : hauteur, profondeur). */
+  const ROPE_V0 = [-0.435, 0.257];
+  const ropeProps = [fn((C) => {
+    const J = C.J; const out = []; const E = {}; let dy = 0, dz = 0;
+    for (const sd of ['L', 'R']) {
+      const h = C.hand(sd); const ax = h.across[1] > 0 ? h.across.map((v) => -v) : h.across;   // axe de la poignée, vers le bas (côté de l'auriculaire)
+      const bot = h.grip.map((v, i) => v + 0.08 * ax[i]);
+      out.push(cyl(h.grip.map((v, i) => v - 0.06 * ax[i]), bot, 0.014, WL.violet, { held: true, name: 'poignée' }));
+      E[sd] = bot.map((v, i) => v + [sd === 'L' ? 0.07 : -0.07, -0.03, 0][i]); out.push(cyl(bot, E[sd], 0.005, WL.jaune, { soft: true }));   // la corde sort de la poignée vers l'extérieur
+      dy += J['wrist' + sd][1] - J['sh' + sd][1]; dz += J['wrist' + sd][2] - J['sh' + sd][2];
+    }
+    const f = Math.atan2(dz / 2 - ROPE_V0[1], dy / 2 - ROPE_V0[0]);   // 0 : corde au-dessus de la tête, 90° : devant, 180° : sous les pieds
+    const Cc = E.L.map((v, i) => (v + E.R[i]) / 2); const c = Math.cos(f); const M = [0, c * (c > 0 ? 1.08 : Cc[1] - 0.012), 0.9 * Math.sin(f) + 0.25 * Math.min(0, c)];   // vers le haut, la corde tendue passe 20 cm au-dessus de la tête ; en bas, elle frôle le sol sous le milieu des pieds
+    const xh = (E.L[0] - E.R[0]) / 2; let prev = null;
+    for (let k = 0; k <= 12; k++) {
+      const t = -1 + k / 6, w = Math.sqrt(Math.max(0, 1 - t * t)), H = E.R.map((v, i) => v + (E.L[i] - v) * (t + 1) / 2);
+      const P = [Cc[0] + Math.sin(t * Math.PI / 2) * (xh + 0.30 * Math.sqrt(w)), H[1] + w * M[1], H[2] + w * M[2]];
+      if (prev) out.push(cyl(prev, P, 0.005, WL.jaune, { soft: true }));
+      prev = P;
+    }
+    return out;
+  })];
+  const ropeArm = (s, sh, el) => arm(sh, el, s * 0.12, s * 0.22, { pb: [s * 0.3, 0, -1], close: 1, hand: { db: [0, -0.3, 1], nb: [-s, 0, 0] } });
+  const ROPE = (lg, ft, a, o) => Object.assign({ rot: [4, 0, 0], neck: [-4, 0, 0], lL: leg(lg[0], lg[1], 0.01, 0), lR: leg(lg[0], lg[1], -0.01, 0),
+    aL: ropeArm(1, a[0], a[1]), aR: ropeArm(-1, a[0], a[1]) }, o, { lL: Object.assign(leg(lg[0], lg[1], 0.01), { foot: tipFoot(ft) }), lR: Object.assign(leg(lg[0], lg[1], -0.01), { foot: tipFoot(ft) }) });
+  // Réception sur l'avant des pieds (corde au-dessus de la tête), impulsion (corde devant), en l'air (corde sous les pieds), retour (corde derrière).
+  const ROPE_A = ROPE([10, 24], 12, [-2.5, 77]), ROPE_B = ROPE([5, 10], 28, [9.6, 57]);
+  const ROPE_C = ROPE([5, 8], 32, [7, 51.5], { float: true, pelvis: [0, 1.088, 0] }), ROPE_D = ROPE([5, 10], 28, [-5, 71]);
   // Vélo : manivelle de 17 cm, pédalier à 30 cm du sol ; genou plié de 25 à 30° en bas (NSCA p714), pied de 5 à 25° pointe en bas.
   const BB = [0, 0.30, 0.30], CR = 0.17;
   const bikeFoot = (x, a, b) => onPedal([x, BB[1] + CR * CS(a), BB[2] + CR * SN(a)], b);
@@ -90,15 +169,10 @@
     lR: bikeFoot(-0.125, aR, bR), lL: bikeFoot(0.125, aL, bL),
     aL: grip(BIKE_HB, [0, -0.45, 0.89], [0, -1, 0], { p: [0.4, -1, -0.2] }), aR: grip([-BIKE_HB[0], BIKE_HB[1], BIKE_HB[2]], [0, -0.45, 0.89], [0, -1, 0], { p: [-0.4, -1, -0.2] }) });
   const bikeProps = [fn((C) => {
-    const out = [cyl([0, 0.06, -0.42], [0, 0.06, 0.78], 0.035, DARK), cyl([-0.24, 0.03, -0.42], [0.24, 0.03, -0.42], 0.03, DARK), cyl([-0.24, 0.03, 0.78], [0.24, 0.03, 0.78], 0.03, DARK),
-      cyl([0, 0.06, -0.10], [0, 0.89, -0.10], 0.03, DARK), cyl([0, 0.20, -0.10], BB, 0.03, DARK), cyl([0, 0.06, 0.74], [0, 1.08, 0.60], 0.035, DARK), box([0, 1.12, 0.60], [0.22, 0.07, 0.13], RUB),
-      cyl([-0.045, 0.36, 0.58], [0.045, 0.36, 0.58], 0.22, GREY, { name: 'carter' }), cyl([-0.06, BB[1], BB[2]], [0.06, BB[1], BB[2]], 0.04, DARK), cyl([-0.052, BB[1], BB[2]], [-0.046, BB[1], BB[2]], 0.10, GREY),
-      box([0, 0.91, -0.135], [0.17, 0.05, 0.15], SEAT, { name: 'selle' }), box([0, 0.902, -0.01], [0.07, 0.034, 0.12], SEAT, { name: 'bec de selle' }),
-      cyl([0, 1.08, 0.60], [0, BIKE_HB[1], BIKE_HB[2] - 0.02], 0.025, DARK), cyl([-BIKE_HB[0] + 0.06, BIKE_HB[1], BIKE_HB[2]], [BIKE_HB[0] - 0.06, BIKE_HB[1], BIKE_HB[2]], 0.016, DARK),
-      cyl([BIKE_HB[0] - 0.06, BIKE_HB[1], BIKE_HB[2]], [BIKE_HB[0] + 0.06, BIKE_HB[1], BIKE_HB[2]], 0.019, RUB, { held: true }), cyl([-BIKE_HB[0] + 0.06, BIKE_HB[1], BIKE_HB[2]], [-BIKE_HB[0] - 0.06, BIKE_HB[1], BIKE_HB[2]], 0.019, RUB, { held: true })];
+    const out = [MESH('spinning', [0, 0, 0], { part: 'frame' }), MESH('spinning', [0, 0, 0], { part: 'poignees', held: true })];   // vélo de spinning (Forma, 0.11.0)
     for (const [sd, s] of [['L', 1], ['R', -1]]) {   // manivelle, axe et pédale sous l'avant-pied
       const F = footOf(C, sd); const P = F.ball.map((v, i) => v - PED * F.u[i]); const x = s * 0.065;
-      out.push(cyl([x, BB[1], BB[2]], [x, P[1], P[2]], 0.012, GREY), cyl([x, P[1], P[2]], [s * 0.17, P[1], P[2]], 0.007, GREY), box(P, [0.085, 0.022, 0.10], RUB, { x: [1, 0, 0], y: F.u, z: F.f, name: 'pédale' }));
+      out.push(cyl([x, BB[1], BB[2]], [x, P[1], P[2]], 0.012, WL.chassis), cyl([x, P[1], P[2]], [s * 0.17, P[1], P[2]], 0.007, WL.lilas), box(P, [0.085, 0.022, 0.10], WL.violet, { x: [1, 0, 0], y: F.u, z: F.f, name: 'pédale' }));
     }
     return out;
   })];
@@ -450,7 +524,7 @@
       seq: [['a', 0.5, 1.4], ['b', 0.5, 1.4]] },
 
     /* ------------------------- Cardio (0.10.0) : en boucle, sans décor ------------------------- */
-    { id: 'wl-run', st: false, ck: 'run', name: 'Course', en: 'Running', leaf: 'cardio', p: 'cardio', s: [], dup: ['e0685'],
+    { id: 'wl-run', st: false, ck: 'run', name: 'Course', en: 'Running', leaf: 'cardio', p: 'cardio', s: [], dup: ['e0685', 'e3656'],
       mus: {}, cam: { yaw: 70, pitch: 8 },
       poses: { a: RUN_A, b: RUN_B, c: mirP(RUN_A), d: mirP(RUN_B) },
       seq: [['a', 0, 0.46], ['b', 0, 0.46], ['c', 0, 0.46], ['d', 0, 0.46]] },
@@ -465,8 +539,29 @@
       poses: { a: SWIM_A, b: SWIM_B, c: Object.assign(mirP(SWIM_A), { neck: [0, 0, 0] }), d: Object.assign(mirP(SWIM_B), { neck: [0, 0, 0] }) },
       seq: [['a', 0, 0.66], ['b', 0, 0.66], ['c', 0, 0.66], ['d', 0, 0.66]] },
 
+    /* Cardio sur machine (0.11.0) : tapis de course (NSCA p713 : sans tenir les mains courantes, foulée naturelle, buste droit). */
+    { id: 'wl-tread', st: false, ck: 'run', name: 'Course sur tapis', en: 'Treadmill running', leaf: 'cardio', p: 'cardio', s: [], dup: ['e0684', 'Running_Treadmill'],
+      mus: {}, cam: { yaw: 70, pitch: 8 }, props: treadProps(0), sol: (p) => beltY(0, p[2]),
+      poses: { a: onBelt(RUN_A, 0), b: onBelt(RUN_B, 0), c: onBelt(mirP(RUN_A), 0), d: onBelt(mirP(RUN_B), 0) },
+      seq: [['a', 0, 0.46], ['b', 0, 0.46], ['c', 0, 0.46], ['d', 0, 0.46]] },
+
+    { id: 'wl-incl', st: false, ck: 'walk', name: 'Marche sur tapis incliné', en: 'Incline treadmill walking', leaf: 'cardio', p: 'cardio', s: [], dup: ['e3666'],
+      mus: {}, cam: { yaw: 70, pitch: 8 }, props: treadProps(0.10), sol: (p) => beltY(0.10, p[2]),
+      poses: { a: onBelt(WALK_A, 0.10), b: onBelt(WALK_B, 0.10), c: onBelt(mirP(WALK_A), 0.10), d: onBelt(mirP(WALK_B), 0.10) },
+      seq: [['a', 0, 0.40], ['b', 0, 0.40], ['c', 0, 0.40], ['d', 0, 0.40]] },
+
+    { id: 'wl-stair', st: false, ck: 'walk', name: 'Marche sur stepmill', en: 'Stepmill climbing', leaf: 'cardio', p: 'cardio', s: [], dup: ['e2311', 'Step_Mill', 'Stairmaster'],
+      mus: {}, cam: { yaw: 140, pitch: 18 }, props: stairProps,
+      poses: { a: STAIR_A, b: STAIR_B, c: mirP(STAIR_A), d: mirP(STAIR_B) },
+      seq: [['a', 0, 0.27], ['b', 0, 0.63], ['c', 0, 0.27], ['d', 0, 0.63]] },
+
+    { id: 'wl-rope', st: false, ck: 'rope', name: 'Corde à sauter', en: 'Jump rope', leaf: 'cardio', p: 'cardio', s: [], dup: ['e2612'],
+      mus: {}, cam: { yaw: 50, pitch: 8 }, props: ropeProps,
+      poses: { a: ROPE_A, b: ROPE_B, c: ROPE_C, d: ROPE_D },
+      seq: [['a', 0, 0.13], ['b', 0, 0.13], ['c', 0, 0.13], ['d', 0, 0.13]] },
+
     /* Cardio sur machine (0.10.0, lot 2) : vélo, rameur, elliptique, avec leur machine. */
-    { id: 'wl-bike', st: false, ck: 'bike', name: 'Vélo', en: 'Cycling', leaf: 'cardio', p: 'cardio', s: [], dup: ['Bicycling_Stationary'],
+    { id: 'wl-bike', st: false, ck: 'bike', name: 'Vélo', en: 'Cycling', leaf: 'cardio', p: 'cardio', s: [], dup: ['Bicycling_Stationary', 'Bicycling', 'e2138', 'e0798'],
       mus: {}, cam: { yaw: 70, pitch: 8 }, props: bikeProps,
       poses: { a: BIKE(0, 15, 180, 10), b: BIKE(90, 5, 270, 25), c: BIKE(180, 10, 0, 15), d: BIKE(270, 25, 90, 5) },
       seq: [['a', 0, 0.25], ['b', 0, 0.25], ['c', 0, 0.25], ['d', 0, 0.25]] },

@@ -1,5 +1,23 @@
 # WorkLog : historique des versions
 
+## 0.11.0
+**Mise en page plus propre, repos de toute la séance, cardio en 3D et fichier pour la montre**
+- Saisie d’une série : la flèche du type est maintenant dans la case « Série », à droite du chiffre. Le numéro de série, le poids et les répétitions sont alignés sur la même ligne.
+- Le badge « Record » ne chevauche plus la ligne « Série enregistrée ». Dans « Dernière séance », un seul badge s’affiche, sur ton vrai record.
+- « Dernière séance » de la fiche : glisse une série vers la gauche pour la supprimer.
+- L’encadré « Ton avis » ne touche plus l’encadré du dessus.
+- Muscles de la fiche : « Voir moins » referme la liste ouverte par « Voir plus ».
+- Liste des séances : la fréquence est plus courte (« 2 sem. · mar. », « 3 j ») et le nom de la séance passe en premier. Un nom long va à la ligne entre deux mots, jamais au milieu d’un mot.
+- Création de séance : la carte suit ton doigt et une seule place s’ouvre à la fois, comme sur iPhone. Garde le doigt immobile au milieu d’une autre carte pour les lier.
+- Le message « Aucun autre exercice avec ce matériel » clignote une fois avec un liseré jaune.
+- La fenêtre d’aide de Google Drive se ferme en la glissant vers le bas depuis son haut, ou en touchant en dehors. Remonter dans le texte ne la ferme plus.
+- Minuteur de repos : quand il est activé, une ligne « Repos de toute la séance » règle le repos de tous les exercices d’un coup. Chaque exercice reste modifiable. Un choix « Personnalisé » permet un temps libre de 10 à 600 secondes.
+- Barre du bas : correction de sa position quand elle remontait (changement de langue, ouverture de l’app).
+- Cardio en 3D : course sur tapis, marche sur tapis incliné, marche sur stepmill, corde à sauter et vélo d’intérieur, chacun sur sa machine. Les poulies vis-à-vis sont redessinées.
+- Catalogue : les exercices en double sont réunis en un seul (versions « photos », vues de dos ou de côté, cardio). Les séries déjà notées, les favoris et les séances passent sur l’exercice gardé. « homme » est retiré à la fin des noms de cardio.
+- Nouveau : « Fichier pour la montre (.fit) » dans le menu « … » d’une journée faite. Le fichier s’importe dans l’app de ta montre (COROS, Garmin Connect) avec chaque série, la durée, la distance et les calories.
+- Réglages, partie Diagnostic : « Pas de sauvegarde automatique » coupe à la fois la sauvegarde sur le NAS et celle sur Google Drive.
+
 ## 0.10.1
 **Correction : retour à la barre du bas depuis le calendrier**
 - Sur l’accueil, toucher un autre jour de la semaine ouvre maintenant l’onglet Progrès, sur le calendrier de ce jour. La barre du bas reste visible : tu peux changer d’onglet sans quitter l’application.

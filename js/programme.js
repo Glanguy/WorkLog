@@ -65,8 +65,8 @@
      Les identifiants sont ceux de data/data-v3.json et des exercices maison ; `wl27` (chaise contre un mur, durée) n'est utilisé que s'il est fourni. */
   const SLOTS = {
     SQ: { g: 'quadriceps', mv: 'squat',
-      ex: ['e0043', 'Smith_Machine_Squat', 'e1463', 'e0743', 'e0534', 'e0413', 'Split_Squat_with_Dumbbells', 'e1001', 'Bodyweight_Squat', 'e2368'],
-      deb: ['e1463', 'e0534', 'e0413', 'Smith_Machine_Squat', 'Bodyweight_Squat'] },
+      ex: ['e0043', 'e0770', 'e0739', 'e0743', 'e0534', 'e0413', 'Split_Squat_with_Dumbbells', 'e1001', 'Bodyweight_Squat', 'e2368'],
+      deb: ['e0739', 'e0534', 'e0413', 'e0770', 'Bodyweight_Squat'] },
     HIN: { g: 'fessiers-ischios', mv: 'charnière de hanche',
       ex: ['e0085', 'e1459', 'Barbell_Hip_Thrust', 'e0549', 'e1023', 'e1408', 'Single_Leg_Glute_Bridge', 'e3523', 'e0196', 'e0586', 'e0599'],
       deb: ['e1459', 'e1408', 'e0196', 'e0586', 'e3523'] },

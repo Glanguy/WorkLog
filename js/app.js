@@ -14,7 +14,7 @@
   const BACKUP_KEY = 'worklog.backup.v1';
   const ARCHIVE_KEY = 'worklog.archive.v1';
   const DATA_V = 2;
-  const APP_VERSION = '0.10.1';
+  const APP_VERSION = '0.11.0';
   const SYNC_KEY = 'worklog.sync.v1';   // connexion au NAS : jeton et suivi, gardés sur ce téléphone uniquement
   const LANG_KEY = 'worklog.lang';
   const NS = 'http://www.w3.org/2000/svg';
@@ -803,10 +803,11 @@
   /* Exercices retirés car en double avec ExerciseDB : l'historique et les favoris suivent le nouvel exercice. */
   async function migrateAliases() {
     const al = S.alias || {};
+    const fin = (id) => { let to = al[id]; for (let n = 0; to && al[to] && n < 5; n++) to = al[to]; return to; };   // 0.11.0 : alias en chaîne (doublon fusionné puis remplacé par la 3D)
     let changed = false;
-    for (const e of S.entries) { const to = al[e.exerciseId]; if (to && S.byId.has(to)) { e.exerciseId = to; e.name = S.byId.get(to).name; changed = true; } }
-    for (const id of [...S.favs]) { const to = al[id]; if (to && S.byId.has(to)) { S.favs.delete(id); S.favs.add(to); changed = true; } }
-    const mv = (id) => { const to = al[id]; if (to && S.byId.has(to)) { changed = true; return to; } return id; };
+    for (const e of S.entries) { const to = fin(e.exerciseId); if (to && S.byId.has(to)) { e.exerciseId = to; e.name = S.byId.get(to).name; changed = true; } }
+    for (const id of [...S.favs]) { const to = fin(id); if (to && S.byId.has(to)) { S.favs.delete(id); S.favs.add(to); changed = true; } }
+    const mv = (id) => { const to = fin(id); if (to && S.byId.has(to)) { changed = true; return to; } return id; };
     for (const p of S.plans) for (const it of p.items) it.ex = mv(it.ex);
     for (const d of Object.values(S.days)) {
       d.order = [...new Set(d.order.map(mv))];
@@ -823,7 +824,7 @@
   function toast(msg, opts) {
     const root = document.getElementById('toast');
     root.textContent = '';
-    const t = h('div', { class: 't' }, h('span', { text: msg }));
+    const t = h('div', { class: 't' + (opts && opts.flash ? ' flash' : '') }, h('span', { text: msg }));   // flash : liseré jaune qui clignote une fois (0.11.0)
     if (opts && opts.action) {
       t.append(h('button', { type: 'button', text: opts.label || T('Annuler'), onclick: () => { root.textContent = ''; toastSticky = false; opts.action(); } }));
     }
@@ -1226,15 +1227,18 @@
     document.documentElement.classList.add('sheet-open');
     scrim.addEventListener('touchmove', (e) => { if (e.target === scrim) e.preventDefault(); }, { passive: false });
     // Glisser la fenêtre vers le bas (depuis le haut de sa liste) la ferme.
-    let y0 = null; let dy = 0; let t0 = 0; let drag = false;
+    // 0.11.0 : fenêtre qui défile (guide du script Drive…) : on ne la ferme qu'en partant du haut de la fenêtre
+    // (64 px) ; avant, remonter la liste jusqu'en haut puis continuer le geste la fermait.
+    let y0 = null; let dy = 0; let t0 = 0; let drag = false; let canDrag = false;
     box.addEventListener('touchstart', (e) => {
       if (e.touches.length !== 1) { y0 = null; return; }
       y0 = e.touches[0].clientY; t0 = Date.now(); dy = 0; drag = false;
+      canDrag = box.scrollHeight <= box.clientHeight + 1 || (box.scrollTop <= 0 && y0 - box.getBoundingClientRect().top < 64);
     }, { passive: true });
     box.addEventListener('touchmove', (e) => {
       if (y0 == null) return;
       const d = e.touches[0].clientY - y0;
-      if (!drag && d > 6 && box.scrollTop <= 0) { drag = true; box.style.transition = 'none'; }
+      if (!drag && canDrag && d > 6 && box.scrollTop <= 0) { drag = true; box.style.transition = 'none'; }
       if (drag) {
         e.preventDefault();
         dy = Math.max(0, d);
@@ -1666,62 +1670,83 @@
       for (const id of b) { const el = opts.below && opts.below(id); if (el) row.append(el); }
       box.append(row);
     });
+    /* 0.11.0 (à la manière d'iOS : Rappels, écran d'accueil) : une seule cible à la fois.
+       - Glisser : la carte suit le doigt verticalement seulement, un espace s'ouvre là où elle va se poser (déplacer).
+       - Garder la carte un instant (0,35 s) au milieu d'un autre exercice : il s'entoure de jaune et l'espace se referme (lier).
+       Sortir du milieu de la carte annule « lier » et rouvre l'espace. */
     box.querySelectorAll('.lkcell').forEach((cell) => {
       const hd = cell.querySelector('.handle');
       if (!hd) return;
-      let sx = 0; let sy = 0; let tgt = null; let zone = ''; let ph = null; let phRow = null;
-      const clear = () => { if (tgt) tgt.classList.remove('dz-left', 'dz-right', 'dz-before', 'dz-after'); tgt = null; zone = ''; };
-      // Nombre de colonnes de chaque ligne d'après ce qui y occupe une place (la carte tenue n'en occupe plus).
-      const recount = (all) => box.querySelectorAll('.lkcells').forEach((c) => { const n = [...c.children].filter((x) => all || x !== cell).length; c.className = 'lkcells n' + Math.max(1, n); });
-      const placePh = (t, z) => {
-        if (phRow) { phRow.remove(); phRow = null; }
-        if (!t) { ph.remove(); recount(); return; }
-        ph.className = 'lk-ph move';
-        // 0.9.0 : lier = cadre jaune en pointillés sur l'exercice visé, la ligne ne s'agrandit qu'au lâcher (la place d'origine reste marquée)
-        if (z === 'left' || z === 'right') { cell.parentNode.insertBefore(ph, cell); }
-        else { const row = t.closest('.lkrow'); phRow = h('div', { class: 'lkrow lk-phrow' }, h('div', { class: 'lkcells n1' }, ph)); row.parentNode.insertBefore(phRow, z === 'before' ? row : row.nextSibling); }
-        recount();
+      let sy = 0; let gap = null; let home = null; let before = undefined; let alone = false; let origin = null;
+      let hover = null; let hoverT = 0; let tgt = null; let side = '';
+      const unlinkMode = () => { if (tgt) tgt.classList.remove('dz-left', 'dz-right'); tgt = null; side = ''; };
+      const rows = () => [...box.children].filter((r) => r.classList.contains('lkrow') && r !== gap && [...r.querySelectorAll('.lkcell')].some((c) => c !== cell));
+      // home : la place d'origine de la carte (même taille, rien ne bouge au départ) ; gap : la nouvelle place.
+      const placeGap = (row) => {
+        if (row === before) return;
+        before = row;
+        if (home && row === origin) { gap.remove(); cell.parentNode.insertBefore(home, cell); recount(); return; }
+        if (home) { home.remove(); recount(); }
+        if (row) { const prev = row.previousElementSibling; box.insertBefore(gap, prev && prev.classList.contains('lkbar') ? prev : row); } else box.append(gap);
       };
+      const recount = (all) => box.querySelectorAll('.lkcells').forEach((c) => { const n = [...c.children].filter((x) => all || x !== cell).length; c.className = 'lkcells n' + Math.max(1, n); });
       dragTrack(hd, {
         start: (cx, cy) => {
-          sx = cx; sy = cy;
+          sy = cy;
           const r = cell.getBoundingClientRect();
-          ph = h('div', { class: 'lk-ph move', style: { minHeight: Math.round(r.height) + 'px' } });
-          cell.parentNode.insertBefore(ph, cell);
+          const row = cell.closest('.lkrow');
+          alone = row.querySelectorAll('.lkcell').length === 1;
+          gap = h('div', { class: 'lkrow lk-phrow' }, h('div', { class: 'lkcells n1' }, h('div', { class: 'lk-ph move', style: { minHeight: Math.round(r.height) + 'px' } })));
+          home = alone ? h('div', { class: 'lk-ph move', style: { minHeight: Math.round(r.height) + 'px' } }) : null;
+          if (home) cell.parentNode.insertBefore(home, cell);
+          const nx = rows().find((x) => x.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_PRECEDING);
+          origin = nx || null;
+          if (home) before = origin;
           Object.assign(cell.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', margin: '0' });
           cell.classList.add('dragging'); box.classList.add('sorting');
+          recount(); if (!home) placeGap(origin);
         },
         move: (cx, cy) => {
-          cell.style.transform = 'translate(' + (cx - sx) + 'px,' + (cy - sy) + 'px)';
+          cell.style.transform = 'translateY(' + (cy - sy) + 'px)';
           cell.style.pointerEvents = 'none';
           const el = document.elementFromPoint(cx, cy);
-          if (el && el.closest('.lk-ph, .lk-phrow')) return;   // sur l'aperçu : on garde la place montrée (pas de va-et-vient)
           const t = el && el.closest('.lkcell');
-          if (!t || t === cell || !box.contains(t)) { if (tgt) { clear(); placePh(null); } return; }
-          const r = t.getBoundingClientRect(); const rx = (cx - r.left) / r.width; const ry = (cy - r.top) / r.height;
-          // 0.10.0 : au même niveau que la carte = lier (à gauche ou à droite selon le côté) ; un peu au-dessus = avant ; un peu en dessous = après.
-          const z = ry < 0.25 ? 'before' : ry > 0.75 ? 'after' : rx < 0.5 ? 'left' : 'right';
-          if (t === tgt && z === zone) return;
-          clear(); zone = z; tgt = t; t.classList.add('dz-' + zone);
-          placePh(t, z);
+          const ok = t && t !== cell && box.contains(t);
+          const r = ok ? t.getBoundingClientRect() : null;
+          const mid = ok && (cy - r.top) / r.height > 0.3 && (cy - r.top) / r.height < 0.7;
+          if (mid) {
+            if (hover !== t) { hover = t; hoverT = Date.now(); }
+            if (tgt === t || Date.now() - hoverT >= 350) {
+              const z = (cx - r.left) / r.width < 0.5 ? 'left' : 'right';
+              if (tgt !== t || side !== z) { unlinkMode(); tgt = t; side = z; t.classList.add('dz-' + z); }
+              box.classList.add('linking');
+              return;
+            }
+          } else hover = null;
+          if (tgt) unlinkMode();
+          box.classList.remove('linking');
+          // Déplacer : l'espace s'ouvre avant la première ligne dont le milieu est sous le doigt.
+          const nx = rows().find((x) => { const q = x.getBoundingClientRect(); return cy < q.top + q.height / 2; });
+          placeGap(nx || null);
         },
         end: () => {
           cell.style.transform = ''; cell.style.pointerEvents = ''; ['position', 'left', 'top', 'width', 'height', 'margin'].forEach((k) => { cell.style[k] = ''; });
           cell.classList.remove('dragging'); box.classList.remove('sorting');
-          if (ph) ph.remove(); if (phRow) phRow.remove(); ph = null; phRow = null; recount(true);
-          if (!tgt) return;
-          const id = cell.dataset.id; const to = tgt.dataset.id; const z = zone;
-          clear();
+          const id = cell.dataset.id; const to = tgt && tgt.dataset.id; const z = side;
+          const dest = before;
+          gap.remove(); gap = null; if (home) home.remove(); home = null; unlinkMode(); hover = null; box.classList.remove('linking'); recount(true);
           let ls = pruneLinks((links || []).map((l) => l.filter((x) => x !== id)), ids);
           const order = ids.filter((x) => x !== id);
-          const tl = linkOf(ls, to) || [to];
-          if (z === 'left' || z === 'right') {
+          if (to) {
+            const tl = linkOf(ls, to) || [to];
             if (tl.length >= 3) { toast(T('3 exercices maximum')); return; }
             order.splice(order.indexOf(to) + (z === 'right' ? 1 : 0), 0, id);
             ls = ls.filter((l) => !l.includes(to)).concat([order.filter((x) => tl.includes(x) || x === id)]);
           } else {
-            const blk = order.filter((x) => tl.includes(x));
-            order.splice(z === 'before' ? order.indexOf(blk[0]) : order.indexOf(blk[blk.length - 1]) + 1, 0, id);
+            if (dest === undefined || (alone && dest === origin)) return;   // reposée à sa place : rien ne change
+            const first = dest ? [...dest.querySelectorAll('.lkcell')].find((c) => c !== cell) : null;
+            const fid = first && first.dataset.id;
+            if (fid && fid !== id) { const bl = linkOf(ls, fid); order.splice(order.indexOf(bl ? order.find((x) => bl.includes(x)) : fid), 0, id); } else order.push(id);
           }
           opts.onChange(order, pruneLinks(ls, order));
         },
@@ -1953,7 +1978,7 @@
   /* st = { ty } ; n() = numéro de la série ; cls : classe de la case (bigbox ou qs). */
   function typeBox(st, n, cls) {
     const val = h('b', { class: 'ty-v' });
-    const btn = h('button', { type: 'button', class: cls + ' tybox', 'aria-haspopup': 'menu' }, h('span', { class: 'kicker', text: T('Série') }), h('span', { class: 'ty-row' }, val), h('span', { class: 'ty-chv', 'aria-hidden': 'true' }, icon('down')));
+    const btn = h('button', { type: 'button', class: cls + ' tybox', 'aria-haspopup': 'menu' }, h('span', { class: 'kicker', text: T('Série') }), h('span', { class: 'ty-row' }, val, h('span', { class: 'ty-chv', 'aria-hidden': 'true' }, icon('down'))));
     const paint = () => {
       val.textContent = st.ty ? TY_LET[st.ty] : String(n());
       val.classList.toggle('l', !!st.ty);
@@ -2057,12 +2082,14 @@
     const edit = e ? h('button', { type: 'button', class: 'editbtn', 'aria-label': T('Modifier la série ') + entryText(e),
       onclick: () => { if (S.entries.includes(e)) editEntry(e, afterEdit); } }, icon('edit'), h('span', { text: T('Modifier') })) : null;
     const cut = text.indexOf(' · ');   // « Série 2 enregistrée » en petit, « 80 kg × 10 » ou « 25 s » en grand, sur une ligne
-    const lines = h('span', { class: 'cl-t' }, h('small', {}, icon('check'), cut < 0 ? text : text.slice(0, cut)), cut < 0 ? null : h('b', { text: text.slice(cut + 3) }));
     const rb = e && isRecord(e) ? recBadge() : null;   // 0.10.0 : record de charge battu, sans rien bloquer
-    if (!copy) return [h('span', { class: 'copyline' }, lines, rb), edit];
+    // 0.11.0 : le badge suit le poids sur sa ligne (avant : à part, il recouvrait le texte)
+    const lines = h('span', { class: 'cl-t' }, h('small', {}, icon('check'), h('span', { class: 'cl-s', text: cut < 0 ? text : text.slice(0, cut) })),
+      cut < 0 ? rb : h('span', { class: 'cl-b' }, h('b', { text: text.slice(cut + 3) }), rb));
+    if (!copy) return [h('span', { class: 'copyline' }, lines), edit];
     const go = h('span', { class: 'go' }, icon('copy'));
     return [h('button', { type: 'button', class: 'copyline', 'aria-label': T('Recopier la série ') + text + (rb ? ', ' + T('Record') : ''), onclick: () => { if (copy()) go.replaceChildren(h('span', { text: T('Recopié · à valider') })); } },
-      lines, rb, go), edit];
+      lines, go), edit];
   }
   /* Carte « À faire maintenant » / « Reprendre » : − / + sur le poids et les répétitions, puis « Valider ». */
   function quickCard(ex, isTodo, after) {
@@ -2296,7 +2323,7 @@
     const fillW = () => {
       wIn.value = v.bw ? (v.w ? (v.w < 0 ? '-' : '+') + fmtIn(Math.abs(v.w)) : '') : fmtIn(v.w);
       rIn.value = fmtIn(v.r);
-      wLab.textContent = v.bw ? T('Lest (kg)') : T('Poids (kg)');
+      wLab.textContent = v.bw ? T('Lest') : T('Poids');
       wIn.setAttribute('aria-label', wLab.textContent);
       wIn.placeholder = v.bw ? '0' : '';
       wPrev.textContent = '';
@@ -2571,7 +2598,7 @@
       icon48('avis-' + k, 'pkic'), h('span', { text: name }))));
     };
     paint();
-    return h('section', { class: 'card avis' }, h('span', { class: 'kicker', text: T('Ton avis') }), row,
+    return h('section', { class: 'card avis sec' }, h('span', { class: 'kicker', text: T('Ton avis') }), row,   // 0.11.0 : .sec = même écart que les autres blocs (il touchait « Dernière séance »)
       h('p', { class: 'hint', text: T('Un seul à la fois. Touche encore pour retirer. WorkLog évite cet exercice dans tes programmes.') }));
   }
   /* 0.10.0 : en haut de la fiche, chaque muscle dans la couleur de sa catégorie (principal plein, secondaires cerclés). */
@@ -2583,7 +2610,14 @@
     if (secM.length) box.append(chip(secM[0]));
     if (secM.length > 1) {
       const more = h('button', { type: 'button', class: 'mchip more', 'aria-expanded': 'false', 'aria-label': T('Voir les autres muscles secondaires ({0})', secM.length - 1), text: T('Voir plus') });
-      more.addEventListener('click', () => { more.replaceWith(...secM.slice(1).map(chip)); });
+      const extra = secM.slice(1).map(chip);
+      more.addEventListener('click', () => {
+        const open = more.getAttribute('aria-expanded') !== 'true';
+        if (open) more.before(...extra); else extra.forEach((c) => c.remove());
+        more.setAttribute('aria-expanded', String(open));
+        more.textContent = open ? T('Voir moins') : T('Voir plus');
+        more.setAttribute('aria-label', open ? T('Masquer les autres muscles secondaires') : T('Voir les autres muscles secondaires ({0})', secM.length - 1));
+      });
       box.append(more);
     }
     return box;
@@ -2634,6 +2668,8 @@
       lastSub.textContent = days.length ? (days[0][0] === todayKey() ? T('Aujourd’hui') : cap(fDayShort.format(keyDate(days[0][0])))) + ' · ' + plural(days[0][1].length, 'série', 'séries') : T('Aucune série');
       if (!days.length) { recent.append(h('p', { class: 'empty-note', text: T('Aucune série pour l’instant.') })); return; }
       // 0.10.0 (maquette v2, panneau 2) : chaque série en encadré à 2 zones : à gauche le type (numéro ou lettre), à droite modifier.
+      // 0.11.0 : un seul badge Record, sur la série qui détient le record actuel (la première à l'avoir atteint).
+      const recE = mine().filter(isLift).reduce((b, x) => (!b || x.w > b.w ? x : b), null);
       for (const [k, list] of days) {
         let nN = 0;
         recent.append(h('div', { class: 'day' },
@@ -2642,15 +2678,16 @@
             const lift = e.c !== 1;
             const n = lift && !e.ty ? ++nN : nN + 1;
             const sub = [e.calc, e.ty ? TY_INFO[e.ty][0] + (e.ty === 'e' ? T(' · hors volume') : '') : '', fin(e.rest) ? T('repos {0}', mmss(e.rest)) : ''].filter(Boolean).join(' · ');
-            const rc = isRecord(e);
-            return h('div', { class: 'ser' + (e.ty === 'e' ? ' e' : '') + (lift ? '' : ' one') },
+            const rc = e === recE && isRecord(e);
+            return swipeable(h('div', { class: 'ser' + (e.ty === 'e' ? ' e' : '') + (lift ? '' : ' one') },
               lift ? h('button', { type: 'button', class: 'ty' + (e.ty ? ' l' : ''), 'aria-label': T('Type de la série : {0}. Changer', TY_INFO[e.ty || ''][0]), text: e.ty ? TY_LET[e.ty] : String(n),
                 onclick: () => pickSetType(e.ty || '', n, (t) => { if (t) e.ty = t; else delete e.ty; saveUser(); refresh(); }) }) : null,
               h('button', { type: 'button', class: 'mod', 'aria-label': T('Modifier la série ') + entryText(e) + (rc ? ', ' + T('Record') : ''), onclick: () => editEntry(e, refresh) },
-                h('span', { class: 't' }, h('b', { text: entryText(e) }), sub ? h('small', { text: sub }) : null), rc ? recBadge() : null, icon('edit')));
+                h('span', { class: 't' }, h('b', { text: entryText(e) }), sub ? h('small', { text: sub }) : null), rc ? recBadge() : null, icon('edit'))),
+            () => deleteEntry(e, refresh), T('Supprimer la série'));
           }))));
       }
-      recent.append(h('p', { class: 'hint', text: T('Gauche : type. Droite : modifier.') }));
+      recent.append(h('p', { class: 'hint', text: T('Gauche : type. Droite : modifier. Glisser vers la gauche : supprimer.') }));
       recent.append(h('button', { type: 'button', class: 'btn ghost wide', onclick: () => go('exhistory', ex.id) }, T('Voir toutes les séries') + (all.length > 2 ? ' (' + plural(all.length, 'jour', 'jours') + ')' : '')));
     }
 
@@ -3884,6 +3921,14 @@
      short : sans la date de départ (pastille de « Mes séances »). */
   function schedText(sc, short) {
     let rep;
+    // 0.11.0 : pastille de la liste en forme courte (« 3 j », « 2 sem. · dim. ») : le nom de la séance garde la place.
+    if (short === 'pill') {
+      const wd = (i) => WD('short')[i];
+      if (sc.unit === 'd') return sc.every === 1 ? T('tous les jours') : T('{0} j', sc.every);
+      if (sc.unit === 'm') { const q = ymd(sc.start)[2]; return (sc.every === 1 ? T('tous les mois') : T('{0} mois', sc.every)) + ' · ' + (q === 1 ? T('1er') : String(q)); }
+      const days = sc.unit === 'w' ? wd(wdOf(sc.start)) : sc.days.map(wd).join(', ');
+      return sc.every === 1 ? days : T('{0} sem. · {1}', sc.every, days);
+    }
     if (sc.unit === 'd') rep = sc.every === 1 ? T('tous les jours') : T('tous les {0} jours', sc.every);
     else if (sc.unit === 'w') { const wd = WD('long')[wdOf(sc.start)]; rep = sc.every === 1 ? T('chaque {0}', wd) : T('toutes les {0} semaines, le {1}', sc.every, wd); }
     else if (sc.unit === 'm') { const q = ymd(sc.start)[2]; rep = (sc.every === 1 ? T('tous les mois') : T('tous les {0} mois', sc.every)) + ', ' + T('le {0}', q === 1 ? T('1er') : String(q)); }
@@ -3891,7 +3936,6 @@
       const names = WD('long'); const days = joinList(sc.days.map((i) => names[i]));
       rep = sc.every === 1 ? T('chaque {0}', days) : T('toutes les {0} semaines : {1}', sc.every, days);
     }
-    if (short === 'pill') return rep;   // 0.8.9 : pastille de la liste, courte (la date de fin reste dans « Placer »)
     return rep + (short ? '' : ' · ' + T('à partir du {0}', fDayShort.format(keyDate(sc.start)))) + (sc.until ? ' · ' + T('jusqu’au {0}', fDayShort.format(keyDate(sc.until))) : '');
   }
   /* Les n prochaines dates d'une programmation, à partir d'aujourd'hui. */
@@ -4502,7 +4546,7 @@
         });
         if (cur && canPass(key, cur)) body.append(h('button', { type: 'button', class: 'linkbtn pass center', onclick: () => passEx(key, cur, render, render) }, h('span', { text: T('Passer à l’exercice suivant') }), icon('skip')));
         if (cur) body.append(h('button', { type: 'button', class: 'btn acc wide fixed', onclick: () => go('exercise', { id: cur, day: key }) }, T('Reprendre : {0}', dn(getEx(cur)))));
-        body.append(h('p', { class: 'hint', text: T('Maintiens la poignée pour déplacer un exercice. Lâche-le au niveau d’un autre pour les lier, un peu au-dessus ou en dessous pour le placer avant ou après. Glisse une carte vers la gauche pour la retirer.') }));
+        body.append(h('p', { class: 'hint', text: T('Maintiens la poignée et glisse pour déplacer un exercice. Garde-le un instant sur un autre exercice pour les lier. Glisse une carte vers la gauche pour la retirer.') }));
       }
       body.append(h('button', { type: 'button', class: 'btn ghost wide addex', onclick: () => go('library', { pick: 'day', id: key }) }, icon('plus'), T('Ajouter un exercice')));
       // Rien de prévu : placer une séance reste en vue (sinon, c'est dans le « … »).
@@ -4533,6 +4577,7 @@
         entries.length ? { icon: 'folder', label: T('Enregistrer comme séance'), run: () => dayToPlan(key) } : null,
         entries.length ? { icon: 'copy', label: T('Copier pour Strava'), run: () => copySummary(key) } : null,
         entries.length ? { icon: 'export', label: T('Exporter l’activité (fichier)'), run: () => exportActivity(key) } : null,
+        entries.length ? { icon: 'export', label: T('Fichier pour la montre (.fit)'), run: () => exportFit(key) } : null,
         order.some((id) => meta0 && leftToDo(meta0, entries, id)) ? { icon: 'trash', danger: true, label: entries.length ? T('Retirer les exercices prévus non faits') : T('Retirer la séance prévue'), run: () => clearPlanned(key, render) } : null,
       ].filter(Boolean);
       if (!items.length) return null;
@@ -4739,7 +4784,7 @@
   /* 3 propositions à la fois, « Autres propositions », puis « Remplacer ». */
   function replaceSheet(id, ban, onPick) {
     const alts = altsFor(id, ban);
-    if (!alts.length) { toast(T('Aucun autre exercice pour ce muscle.')); return; }
+    if (!alts.length) { toast(T('Aucun autre exercice pour ce muscle.'), { flash: true }); return; }
     let page = 0; let pick = 0;
     bottomSheet((box, close) => {
       const list = h('div', { class: 'pq-opts', role: 'radiogroup' });
@@ -4917,6 +4962,56 @@
       + '   </Lap>\n   <Notes>' + esc(lines.join('\n')) + '</Notes>\n  </Activity>\n </Activities>\n</TrainingCenterDatabase>\n';
     shareFile('worklog-' + key + '.tcx', xml, 'application/vnd.garmin.tcx+xml').then((ok) => {
       if (ok) toast(T('Fichier prêt : importe-le sur strava.com (Téléverser une activité > Fichier).'), { ms: 6000 });
+    });
+  }
+
+  /* 0.11.0 : fichier .fit (format des montres COROS, Garmin) d'une journée faite : une activité « musculation »
+     avec une série FIT par série notée (répétitions, poids, durée pour le cardio et le gainage), durée, distance, calories. */
+  function fitBytes(ents) {
+    const EPOCH = 631065600;   // 31/12/1989 00:00 UTC, origine du temps FIT
+    const ft = (t) => Math.round(t / 1000) - EPOCH;
+    const out = [];
+    const put = (v, n) => { for (let i = 0; i < n; i++) out.push((v / 2 ** (8 * i)) & 255); };
+    // Chaque message est précédé de sa définition (type local 0) : seuls les champs présents sont écrits.
+    const msg = (g, fields) => {
+      const fl = fields.filter((x) => x[2] != null && Number.isFinite(x[2]));
+      out.push(0x40, 0, 0); put(g, 2); out.push(fl.length);
+      for (const [num, size] of fl) out.push(num, size, size === 1 ? 0 : size === 2 ? 0x84 : 0x86);
+      out.push(0); for (const [, size, v] of fl) put(Math.max(0, Math.round(v)), size);
+    };
+    const start = Math.min(...ents.map((e) => e.ts));
+    const end = Math.max(...ents.map((e) => e.ts + (e.c === 1 && e.dur > 0 ? e.dur * 1000 : 0))) + 120000;
+    const secs = Math.max(60, Math.round((end - start) / 1000));
+    const dist = ents.reduce((n, e) => n + (e.c === 1 && e.dist > 0 ? e.dist * 1000 : 0), 0);
+    const kcal = ents.reduce((n, e) => n + (e.c === 1 && e.kcal > 0 ? e.kcal : 0), 0);
+    const lift = ents.some(isLift);
+    const sport = 10, sub = lift ? 20 : 26;   // entraînement : musculation, sinon cardio
+    msg(0, [[0, 1, 4], [1, 2, 255], [2, 2, 0], [4, 4, ft(start)]]);   // file_id : activité
+    msg(21, [[253, 4, ft(start)], [0, 1, 0], [1, 1, 0]]);   // départ du chrono
+    [...ents].sort((a, b) => a.ts - b.ts).forEach((e, i) => {
+      const dur = e.dur > 0 ? e.dur : null;
+      const t0 = dur && e.c === 1 ? e.ts : dur ? e.ts - dur * 1000 : e.ts;
+      msg(225, [[254, 4, ft(t0 + (dur || 0) * 1000)], [6, 4, ft(t0)], [0, 4, dur ? dur * 1000 : null],
+        [3, 2, isLift(e) ? e.r : null], [4, 2, isLift(e) ? e.w * 16 : null], [5, 1, 1], [10, 2, i]]);
+    });
+    msg(21, [[253, 4, ft(end)], [0, 1, 0], [1, 1, 4]]);   // arrêt
+    const tot = [[7, 4, secs * 1000], [8, 4, secs * 1000], [9, 4, dist > 0 ? dist * 100 : null], [11, 2, kcal > 0 ? kcal : null]];
+    msg(19, [[253, 4, ft(end)], [2, 4, ft(start)], ...tot, [0, 1, 9], [1, 1, 1], [25, 1, sport], [39, 1, sub]]);   // tour
+    msg(18, [[253, 4, ft(end)], [2, 4, ft(start)], ...tot, [0, 1, 8], [1, 1, 1], [5, 1, sport], [6, 1, sub], [25, 2, 0], [26, 2, 1]]);   // séance
+    const off = -new Date(start).getTimezoneOffset() * 60;
+    msg(34, [[253, 4, ft(end)], [0, 4, secs * 1000], [1, 2, 1], [2, 1, 0], [3, 1, 26], [4, 1, 1], [5, 4, ft(end) + off]]);   // activité
+    const CT = [0x0000, 0xCC01, 0xD801, 0x1400, 0xF001, 0x3C00, 0x2800, 0xE401, 0xA001, 0x6C00, 0x7800, 0xB401, 0x5000, 0x9C01, 0x8801, 0x4400];
+    const crc = (bytes) => { let c = 0; for (const b of bytes) { let t = CT[c & 15]; c = (c >> 4) & 0x0FFF; c ^= t ^ CT[b & 15]; t = CT[c & 15]; c = (c >> 4) & 0x0FFF; c ^= t ^ CT[(b >> 4) & 15]; } return c; };
+    const head = [14, 0x20, 2132 & 255, 2132 >> 8, out.length & 255, (out.length >> 8) & 255, (out.length >> 16) & 255, out.length >>> 24, 46, 70, 73, 84];
+    const hc = crc(head); head.push(hc & 255, hc >> 8);
+    const all = head.concat(out); const fc = crc(all); all.push(fc & 255, fc >> 8);
+    return new Uint8Array(all);
+  }
+  function exportFit(key) {
+    const ents = dayEntries(key);
+    if (!ents.length) return;
+    shareFile('worklog-' + key + '.fit', fitBytes(ents), 'application/vnd.ant.fit').then((ok) => {
+      if (ok) toast(T('Fichier prêt : importe-le dans l’app de ta montre (COROS, Garmin Connect).'), { ms: 6000 });
     });
   }
 
@@ -5228,7 +5323,7 @@
     function swap(x, i) {
       const it = x.items[i];
       const alts = WLProg.alternatives(answers(), catalog(), it, x.items.map((y) => y.ex));
-      if (!alts.length) { toast(T('Aucun autre exercice avec ce matériel.')); return; }
+      if (!alts.length) { toast(T('Aucun autre exercice avec ce matériel.'), { flash: true }); return; }
       let page = 0; let pick = 0;
       bottomSheet((box, close) => {
         const list = h('div', { class: 'pq-opts', role: 'radiogroup' });
@@ -5623,9 +5718,19 @@
     // 0.10.0 (maquette v2, panneau 3) : minuteur de repos, puis un temps par exercice (1 min 30 par défaut).
     const tSw = h('button', { type: 'button', class: 'sw', role: 'switch', 'aria-label': T('Minuteur de repos') });
     const paintSw = () => { tSw.setAttribute('aria-checked', String(!!p.timer)); };
+    // 0.11.0 : minuteur allumé → ligne « Repos de toute la séance » dessous (change tous les exercices d'un coup).
+    const allRow = h('div', { class: 'swrow sub' });
+    const paintAll = () => {
+      allRow.hidden = !p.timer;
+      const vals = [...new Set(p.items.map((it) => it.rest || REST_DEF))];
+      const txt = vals.length === 1 ? fmtDur(vals[0]) : T('Différents');
+      allRow.replaceChildren(h('span', { class: 't' }, h('b', { text: T('Repos de toute la séance') }), h('span', { text: T('Chaque exercice reste modifiable dans la liste') })),
+        h('button', { type: 'button', class: 'restchip', 'aria-label': T('Repos de toute la séance : {0}. Changer', txt), onclick: () => pickRest(vals.length === 1 ? vals[0] : 0,
+          (v) => { p.items.forEach((it) => { if (v === REST_DEF) delete it.rest; else it.rest = v; }); }) }, icon('clock'), h('span', { text: txt })));
+    };
     tSw.addEventListener('click', () => { if (p.timer) delete p.timer; else p.timer = true; paintSw(); changed(); renderList(); });
     paintSw();
-    wrap.append(h('div', { class: 'swrow' }, h('span', { class: 't' }, h('b', { text: T('Minuteur de repos') }), h('span', { text: T('Démarre après chaque série validée') })), tSw));
+    wrap.append(h('div', { class: 'swrow' }, h('span', { class: 't' }, h('b', { text: T('Minuteur de repos') }), h('span', { text: T('Démarre après chaque série validée') })), tSw), allRow);
 
     const listBox = h('div');
     wrap.append(h('section', { class: 'sec' }, h('h2', { class: 'sec-h', text: T('Exercices') }), listBox,
@@ -5677,6 +5782,7 @@
     // 0.8.7 (ticket 16) : liaisons de la séance ; jamais de tableau vide écrit.
     const setLinks = (l) => { const v = pruneLinks(l, p.items.map((it) => it.ex)); if (v.length) p.links = v; else delete p.links; changed(); renderList(); };
     function renderList() {
+      paintAll();
       listBox.textContent = '';
       if (!p.items.length) { listBox.append(h('p', { class: 'empty-note pad', text: T('Aucun exercice pour l’instant.') })); return; }
       const ids = p.items.map((x) => x.ex);
@@ -5701,7 +5807,7 @@
             if (open.has(id)) { open.delete(id); open.add(to); }
             changed(); renderList();
           }) }, icon('swap')),
-          p.timer ? h('button', { type: 'button', class: 'restchip', 'aria-label': T('Temps de repos de {0} : {1}. Changer', dn(ex), fmtDur(it.rest || REST_DEF)), onclick: () => pickRest(it) }, icon('clock'), h('span', { text: fmtDur(it.rest || REST_DEF) })) : null);
+          p.timer ? h('button', { type: 'button', class: 'restchip', 'aria-label': T('Temps de repos de {0} : {1}. Changer', dn(ex), fmtDur(it.rest || REST_DEF)), onclick: () => pickRest(it.rest || REST_DEF, (v) => { if (v === REST_DEF) delete it.rest; else it.rest = v; }) }, icon('clock'), h('span', { text: fmtDur(it.rest || REST_DEF) })) : null);
         if (wk) el.append(pillExtra(el, () => [h('span', {}, h('b', { class: 'c-g', text: T('Vert') }), T(' : dans la cible. '), h('b', { class: 'c-o', text: T('Orange') }), T(' : un peu bas. '), h('b', { class: 'c-r', text: T('Rouge') }), T(' : trop peu.')),
           h('span', { text: T('Cible de séries par muscle et par semaine selon ton niveau : débutant 6 à 10, intermédiaire 10 à 15, avancé 12 à 20.') }),
           h('span', { text: T('Cette semaine : {0} pour ce muscle.', plural(nw, 'série', 'séries')) })]));
@@ -5717,15 +5823,29 @@
         between: (a, b) => linkBar(p.links, ids, a, b, setLinks),
         unlink: (l) => setLinks((p.links || []).filter((x) => x !== l)),
         onChange: (o, l) => { p.items = o.map((x) => p.items.find((it) => it.ex === x)).filter(Boolean); setLinks(l); },
-      }), h('p', { class: 'hint', text: T('Touche un exercice pour prévoir ses séries. Poignée ═ : glisser au niveau d’un autre exercice pour les lier (3 au plus), un peu au-dessus ou en dessous pour le placer avant ou après. Glisser une carte vers la gauche : retirer.') }),
+      }), h('p', { class: 'hint', text: T('Touche un exercice pour prévoir ses séries. Poignée ═ : glisser pour déplacer ; garder un instant sur un autre exercice pour les lier (3 au plus). Glisser une carte vers la gauche : retirer.') }),
       p.timer ? h('p', { class: 'hint', text: T('Le repos par défaut est 1 min 30. Touche le temps pour le changer.') }) : '');
     }
     renderList();
-    function pickRest(it) {
+    /* Temps de repos : valeurs toutes faites, ou « Personnalisé » en secondes (10 à 600, comme cleanPlans). */
+    const RESTS = [30, 45, 60, 75, 90, 120, 150, 180, 240, 300];
+    function pickRest(cur, apply) {
       bottomSheet((bx, close) => {
+        const done = (v) => close(() => { apply(v); changed(); renderList(); });
+        const custom = !!cur && !RESTS.includes(cur);
+        const sec = h('input', { class: 'field', type: 'number', inputmode: 'numeric', min: '10', max: '600', step: '5', 'aria-label': T('Repos en secondes'), value: custom ? String(cur) : '' });
+        const msg = h('p', { class: 'hint err', role: 'alert' });
+        const own = h('div', { class: 'rest-own' }, sec, h('span', { class: 'unit', text: 's' }),
+          h('button', { type: 'button', class: 'btn primary', text: T('Valider'), onclick: () => {
+            const v = Math.round(Number(String(sec.value).replace(',', '.')));
+            if (!(v >= 10 && v <= 600)) { msg.textContent = T('Entre 10 et 600 secondes.'); return; }
+            done(v);
+          } }));
+        own.hidden = !custom;
+        const ownChip = h('button', { type: 'button', class: 'chip', 'aria-pressed': String(custom), text: T('Personnalisé'), onclick: () => { own.hidden = false; ownChip.setAttribute('aria-pressed', 'true'); sec.focus(); } });
         bx.append(h('h2', { class: 'bs-title', text: T('Temps de repos') }), h('div', { class: 'chips wrap' },
-          [30, 45, 60, 75, 90, 120, 150, 180, 240, 300].map((v) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String((it.rest || REST_DEF) === v), text: fmtDur(v),
-            onclick: () => close(() => { if (v === REST_DEF) delete it.rest; else it.rest = v; changed(); renderList(); }) }))),
+          RESTS.map((v) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(cur === v), text: fmtDur(v), onclick: () => done(v) })), ownChip),
+        own, msg,
         h('button', { type: 'button', class: 'btn ghost wide bs-cancel', text: T('Fermer'), onclick: () => close() }));
       });
     }
@@ -5869,7 +5989,7 @@
   const driveMsg = (c) => (c === 'pw' ? T('Mot de passe refusé par le script.') : c === 'srv' ? T('Le script a répondu une erreur : vérifie l’adresse et le déploiement (accès : tout le monde).') : T('Échec de l’envoi : pas de réseau. Tes données restent sur le téléphone.'));
   let drvTimer = null;
   function driveSoon() { if (!driveOn()) return; clearTimeout(drvTimer); drvTimer = setTimeout(() => { drivePush(); }, 4000); }
-  window.addEventListener('online', () => { if (driveBad()) driveSoon(); });
+  window.addEventListener('online', () => { if (driveBad() && !noAuto()) driveSoon(); });
   const DRIVE_SCRIPT = [
     "const MOT_DE_PASSE = 'à changer';",
     "const FICHIER = 'worklog-sauvegarde.json';",
@@ -5897,6 +6017,7 @@
     });
   }
   function nasSoon() {
+    if (noAuto()) return;
     if (driveMode()) { driveSoon(); return; }   // 0.10.0 : choix unique
     if (!nasOn() || NAS.auto === false || nasQuiet) return;
     clearTimeout(nasTimer);
@@ -5957,7 +6078,7 @@
     } catch (e) { NAS.err = nasMsg(e); saveNas(); toast(NAS.err, { ms: 5000 }); return false; }
   }
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && nasOn() && NAS.auto !== false && Date.now() - (NAS.last || 0) > 60000) nasSync();
+    if (document.visibilityState === 'visible' && nasOn() && NAS.auto !== false && !noAuto() && Date.now() - (NAS.last || 0) > 60000) nasSync();
   });
 
   /* ---------- diagnostic (Réglages › Diagnostic, désactivé par défaut) ----------
@@ -5966,6 +6087,8 @@
      réouverture, prêt à être copié et envoyé. */
   const DIAG_KEY = 'worklog.diag';     // compteur à l'écran
   const CRASH_KEY = 'worklog.crash';   // rapports de plantage
+  const NOAUTO_KEY = 'worklog.noauto'; // 0.11.0 : coupe l'envoi automatique (NAS et Drive) ; les boutons manuels marchent toujours
+  const noAuto = () => lsGet(NOAUTO_KEY) === '1';
   const DIAG_LOG = 'worklog.diag.log';
   let diagBox = null; let diagTimer = null; let diagLast = 0; let diagGap = 0;
   const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
@@ -6016,6 +6139,20 @@
     return [T('WorkLog {0} · rapport de diagnostic', APP_VERSION), navigator.userAgent, ...last.map(fmt)].join('\n');
   }
   /* À l'ouverture : si la dernière session s'est arrêtée sans fermeture normale, on montre son relevé. */
+  /* 0.11.0 : app ouverte depuis l'écran d'accueil (plein écran) : iOS annonce parfois une fenêtre plus courte que l'écran
+     (au lancement, après un rechargement) et dessine la barre du bas trop haut. On la redescend de l'écart mesuré,
+     seulement en plein écran, en portrait et sans clavier ouvert ; l'écart revient à 0 dès qu'iOS corrige. */
+  const standalone = () => navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  function barGap() {
+    if (!standalone() || window.innerWidth > window.innerHeight) return 0;
+    const ae = document.activeElement; if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return 0;
+    const g = Math.round(screen.height - window.innerHeight);
+    return g > 0 && g < 120 ? g : 0;
+  }
+  function barFix() { document.documentElement.style.setProperty('--tb-fix', barGap() + 'px'); }
+  window.addEventListener('resize', barFix);
+  window.addEventListener('pageshow', barFix);
+  const barMeasure = () => 'Écran ' + screen.height + ' · fenêtre ' + window.innerHeight + (window.visualViewport ? ' · visible ' + Math.round(visualViewport.height) : '') + ' · plein écran ' + (standalone() ? 'oui' : 'non') + ' · correction ' + barGap() + ' px';
   function diagBoot() {
     if (!diagOn() && !crashOn()) return;
     const log = crashOn() ? diagRead() : [];
@@ -6177,12 +6314,18 @@
     const cr = h('input', { type: 'checkbox' });
     cr.checked = crashOn();
     cr.addEventListener('change', () => { lsSet(CRASH_KEY, cr.checked ? '1' : '0'); diagWrite([]); diagApply(); });
+    const na = h('input', { type: 'checkbox' });
+    na.checked = noAuto();
+    na.addEventListener('change', () => { lsSet(NOAUTO_KEY, na.checked ? '1' : '0'); if (!na.checked) nasSoon(); });
     if (S.settings.diag) wrap.append(h('section', { class: 'sec' }, h('h2', { text: T('Diagnostic') }),
       h('div', { class: 'card' },
         h('label', { class: 'gs-row' }, dg, h('span', { class: 'gl', text: T('Afficher le compteur') })),
         h('p', { class: 'hint', text: T('Affiche en bas de l’écran le nombre de lignes, de vignettes animées et de catégories ouvertes.') }),
         h('label', { class: 'gs-row' }, cr, h('span', { class: 'gl', text: T('Rapports de plantage') })),
-        h('p', { class: 'hint', text: T('L’app note discrètement son état toutes les 2 secondes, sur ce téléphone uniquement. Si elle se fige ou s’arrête sans être fermée normalement, le relevé de juste avant s’affiche à la réouverture, prêt à être copié.') }))));
+        h('p', { class: 'hint', text: T('L’app note discrètement son état toutes les 2 secondes, sur ce téléphone uniquement. Si elle se fige ou s’arrête sans être fermée normalement, le relevé de juste avant s’affiche à la réouverture, prêt à être copié.') }),
+        h('label', { class: 'gs-row' }, na, h('span', { class: 'gl', text: T('Pas de sauvegarde automatique') })),
+        h('p', { class: 'hint', text: T('Pour tes essais : rien n’est envoyé tout seul au NAS ni à Google Drive. Le bouton de sauvegarde marche toujours.') }),
+        h('p', { class: 'hint', text: barMeasure() }))));
     // 0.8.9 : effacer toutes les données de l'app (les fichiers de sauvegarde ne sont pas touchés).
     wrap.append(h('section', { class: 'sec' }, h('h2', { text: T('Effacer les données') }),
       h('p', { class: 'hint', text: T('Supprime de ce téléphone toutes tes séries, séances, dossiers et favoris. Tes fichiers de sauvegarde ne sont pas touchés.') }),
@@ -6217,11 +6360,11 @@
     render(S.stack[0]);
     // 0.9.0 : après un rechargement (changement de langue), iOS dessine la barre du bas trop haut tant qu'on n'a pas touché
     // l'écran ; un petit défilement aller-retour la remet en place (même remède qu'après la fermeture du clavier, 0.8.9).
-    const nudge = () => { window.scrollBy(0, 1); window.scrollBy(0, -1); if (navEl) { navEl.style.display = 'none'; void navEl.offsetHeight; navEl.style.display = ''; } };   // page courte : pas de défilement possible, on redessine la barre
+    const nudge = () => { window.scrollBy(0, 1); window.scrollBy(0, -1); if (navEl) { navEl.style.display = 'none'; void navEl.offsetHeight; navEl.style.display = ''; } barFix(); };   // page courte : pas de défilement possible, on redessine la barre
     [60, 400, 1200].forEach((ms) => setTimeout(nudge, ms));
     if (window.visualViewport) visualViewport.addEventListener('resize', () => setTimeout(nudge, 50));
     if ('serviceWorker' in navigator) navigator.serviceWorker.register(TT ? TT.createScriptURL('sw.js') : 'sw.js').catch(() => {});
-    if (nasOn() && NAS.auto !== false) nasSync();
+    if (nasOn() && NAS.auto !== false && !noAuto()) nasSync();
     diagBoot();
     // 0.8.9 : glisser le doigt sur la page (vers le haut ou le bas, hors du champ) range le clavier, partout dans l'app.
     // 0.8.9 : iOS laisse les éléments fixes (barre du bas) décalés après la fermeture du clavier, jusqu'au prochain défilement : on le force.

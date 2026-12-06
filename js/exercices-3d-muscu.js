@@ -131,16 +131,26 @@
   });
   /* Élastique d'un point fixe à la main. */
   const bandTo = (sd, from) => fn((C) => { const h = C.hand(sd); return [cyl(h.grip, from, 0.009, BAND, { soft: true })]; });
-  /* Colonne de poulie (cadre + pile de poids), posée au sol. */
-  const tower = (x, z, h) => fn(() => {
+  /* Machines à câble écrites pour WorkLog (Forma, 0.11.0) : chariot de la poulie modélisé à 1 m, monté à la hauteur hp de la poulie
+     de l'exercice (course du rail limitée) ; le brin qui monte le long du rail est tiré ici, le dernier brin par cableTo. */
+  const WLJ = [0.902, 1.0, 0.169];   // jaune des câbles des machines
+  /* Colonne de poulie (cadre + pile de poids), posée au sol ; poulie du chariot 8 cm devant le point (x, z). */
+  const tower = (x, z, h, o) => fn(() => {
     const d = Math.abs(x) >= Math.abs(z) ? [-Math.sign(x), 0, 0] : [0, 0, -Math.sign(z) || -1];   // de la colonne vers le pratiquant
-    const ax = cross([0, 1, 0], d); const c = [x, 0, z]; const sy = (h || 2.2) / 2.2;
-    return [MESH('colonne', c, { x: ax, y: [0, 1, 0], z: d, s: [1, sy, 1] }),
-      hid(box(add(c, add(mul(d, -0.17), [0, 1.1 * sy, 0])), [0.70, 2.2 * sy, 0.34], FRAME, { name: 'poulie', x: ax, y: [0, 1, 0], z: d }))];
+    const ax = cross([0, 1, 0], d); const c = add([x, 0, z], mul(d, -0.16)); const sy = (h || 2.2) / 2.2; const A = { x: ax, y: [0, 1, 0], z: d };
+    const hp = Math.min(2.145 * sy - 0.125, Math.max(0.185 * sy + 0.125, (o && o.hp) || 1)); const rail = add(c, mul(d, 0.19));
+    return [MESH('colonne', c, Object.assign({ part: 'frame', s: [1, sy, 1] }, A)), MESH('colonne', add(c, [0, hp - 1, 0]), Object.assign({ part: 'chariot' }, A)),
+      cyl(add(rail, [0, 0.08 * sy, 0]), add(rail, [0, hp, 0]), 0.01, WLJ, { soft: true }),
+      hid(box(add(c, add(mul(d, -0.18), [0, 1.1 * sy, 0])), [0.32, 2.2 * sy, 0.30], FRAME, Object.assign({ name: 'poulie' }, A)))];   // doublure : montants, guides et pile (le rail et le chariot : maillage seul)
   });
-  /* Vis-à-vis (double poulie) : faces intérieures des colonnes en x = ±xi, à la profondeur z. */
-  const crossover = (xi, z) => fn(() => [MESH('vis_a_vis', [0, 0, z], { s: [xi / 1.05, 1, 1] }),
-    hid(box([xi + 0.17, 1.1, z], [0.34, 2.2, 0.70], FRAME, { name: 'poulie' })), hid(box([-xi - 0.17, 1.1, z], [0.34, 2.2, 0.70], FRAME, { name: 'poulie' }))]);
+  /* Vis-à-vis (double poulie) : poulies des chariots en x = ±(xi - 0,05), à la profondeur z et à la hauteur hp ; rails tournés vers le pratiquant (z = 0). */
+  const crossover = (xi, z, hp) => fn(() => {
+    const f = z > 0 ? -1 : 1, s = (xi - 0.05) / 0.9596, zm = z - f * 0.2194; hp = Math.min(2.02, Math.max(0.31, hp || 1));   // poulie du chariot à x = 0,9596, z = 0,2194 dans le modèle
+    const A = { x: [f, 0, 0], y: [0, 1, 0], z: [0, 0, f], s: [s, 1, 1] }; const out = [MESH('vis_a_vis', [0, 0, zm], Object.assign({ part: 'frame' }, A))];
+    for (const k of [1, -1]) out.push(MESH('vis_a_vis', [0, hp - 1, zm], Object.assign({ part: k > 0 ? 'chariot_g' : 'chariot_d' }, A)),
+      cyl([k * s, 0.08, zm + f * 0.19], [k * s, hp, zm + f * 0.19], 0.01, WLJ, { soft: true }), hid(box([k * s, 1.1, zm - f * 0.18], [0.32 * s, 2.2, 0.30], FRAME, { name: 'poulie' })));   // doublure : montants, guides et pile (le rail et le chariot : maillage seul)
+    return out;
+  });
   /* Banc plat : plateau (haut à la hauteur h), de z0 à z1, et ses pieds. */
   const bench = (z0, z1, h, o) => { o = o || {}; const x = o.x || 0, w = o.w || 0.27, t = 0.07; return [
     hid(box([x, h - t / 2, (z0 + z1) / 2], [w, t, z1 - z0], PAD, { name: 'banc' })),
@@ -385,7 +395,7 @@
       },
       seq: [['a', 0.4, 1.3], ['b', 0.2, 1.1]] },
     { id: 'Cable_Crossover', lib: true, interp: 'arc', tendu: 14, name: 'Vis-à-vis à la poulie', en: 'Cable crossover', mus: mus(m2('pec', 1), m2('delt', 2)), cam: { yaw: 25, pitch: 10 },
-      props: [crossover(1.10, -0.15), cableTo('L', [1.05, 2.0, -0.15]), cableTo('R', [-1.05, 2.0, -0.15])],
+      props: [crossover(1.10, -0.15, 2.0), cableTo('L', [1.05, 2.0, -0.15]), cableTo('R', [-1.05, 2.0, -0.15])],
       poses: {
         a: { pelvis: [0, 0.915, -0.02], rot: [12, 0, 0], neck: [-8, 0, 0], lL: flatF(0.13, 0.20), lR: flatF(-0.13, -0.16, { foot: { toe: [0, -0.5, 0.87], up: [0, 0.87, 0.5] }, at: [-0.13, 0.13, -0.18] }),
           aL: reach(SH(1, 1.42, 0.07), [0.80, 1.52, 0.10], [0, -0.3, 1], { p: [0.2, -0.5, -1] }), aR: reach(SH(-1, 1.42, 0.07), [-0.80, 1.52, 0.10], [0, -0.3, 1], { p: [-0.2, -0.5, -1] }) },
@@ -397,7 +407,7 @@
       seq: [['a', 0.4, 0.65], ['m', 0, 0.65], ['b', 0.4, 0.65], ['m', 0, 0.65]] },
 
     { id: 'e1269', lib: true, interp: 'arc', tendu: 14, name: 'Écarté croisé debout, buste droit, à la poulie', en: 'Cable standing up straight crossovers', mus: mus(m2('pec', 1), m2('delt', 2)), cam: { yaw: 20, pitch: 8 },
-      props: [crossover(1.10, -0.10), cableTo('L', [1.05, 1.95, -0.10]), cableTo('R', [-1.05, 1.95, -0.10])],
+      props: [crossover(1.10, -0.10, 1.95), cableTo('L', [1.05, 1.95, -0.10]), cableTo('R', [-1.05, 1.95, -0.10])],
       poses: {
         a: { pelvis: [0, 0.92, 0], rot: [2, 0, 0], lL: flatF(0.12, 0.02), lR: flatF(-0.12, 0.02),
           aL: reach(SH(1), [0.86, 1.42, 0.02], [0, -0.2, 1], { p: [0.2, -0.5, -1] }), aR: reach(SH(-1), [-0.86, 1.42, 0.02], [0, -0.2, 1], { p: [-0.2, -0.5, -1] }) },
@@ -409,7 +419,7 @@
       seq: [['a', 0.4, 0.65], ['m', 0, 0.65], ['b', 0.4, 0.65], ['m', 0, 0.65]] },
 
     { id: 'e0179', lib: true, interp: 'arc', tendu: 14, name: 'Écarté bas à la poulie', en: 'Cable low fly', mus: mus(m2('pec', 1), m2('delt', 2)), cam: { yaw: 25, pitch: 6 },
-      props: [crossover(1.05, -0.10), cableTo('L', [1.00, 0.15, -0.10]), cableTo('R', [-1.00, 0.15, -0.10])],
+      props: [crossover(1.05, -0.10, 0.15), cableTo('L', [1.00, 0.15, -0.10]), cableTo('R', [-1.00, 0.15, -0.10])],
       poses: {
         a: { pelvis: [0, 0.915, 0], rot: [6, 0, 0], lL: flatF(0.14, 0.18), lR: flatF(-0.14, -0.18, { foot: { toe: [0, -0.5, 0.87], up: [0, 0.87, 0.5] }, at: [-0.14, 0.13, -0.20] }),
           aL: reach(SH(1, 1.43, 0.03), [0.56, 0.86, 0.14], [0, 0.3, 1], { p: [0.4, -0.2, -1] }), aR: reach(SH(-1, 1.43, 0.03), [-0.56, 0.86, 0.14], [0, 0.3, 1], { p: [-0.4, -0.2, -1] }) },
@@ -419,7 +429,7 @@
       seq: [['a', 0.4, 1.2], ['b', 0.4, 1.3]] },
 
     { id: 'e0188', lib: true, interp: 'arc', tendu: 14, name: 'Écarté à mi-hauteur à la poulie', en: 'Cable middle fly', mus: mus(m2('pec', 1), m2('delt', 2)), cam: { yaw: 25, pitch: 10 },
-      props: [crossover(1.10, -0.15), cableTo('L', [1.05, 1.36, -0.15]), cableTo('R', [-1.05, 1.36, -0.15])],
+      props: [crossover(1.10, -0.15, 1.36), cableTo('L', [1.05, 1.36, -0.15]), cableTo('R', [-1.05, 1.36, -0.15])],
       poses: {
         a: { pelvis: [0, 0.915, 0], rot: [6, 0, 0], lL: flatF(0.14, 0.18), lR: flatF(-0.14, -0.18, { foot: { toe: [0, -0.5, 0.87], up: [0, 0.87, 0.5] }, at: [-0.14, 0.13, -0.20] }),
           aL: reach(SH(1, 1.43, 0.03), [0.82, 1.36, 0.04], [0, 0, 1], { p: [0.2, -1, -0.4] }), aR: reach(SH(-1, 1.43, 0.03), [-0.82, 1.36, 0.04], [0, 0, 1], { p: [-0.2, -1, -0.4] }) },
@@ -429,7 +439,7 @@
       seq: [['a', 0.4, 1.2], ['b', 0.4, 1.3]] },
 
     { id: 'Cable_Chest_Press', lib: true, interp: 'fk', name: 'Développé pectoraux à la poulie', en: 'Cable chest press', mus: mus(m2('pec', 1), m2('delt', 2), m2('triceps', 2)), cam: { yaw: 60, pitch: 12 },
-      props: [tower(0.82, -0.62, 2.2), tower(-0.82, -0.62, 2.2), cableTo('L', [0.80, 0.88, -0.56]), cableTo('R', [-0.80, 0.88, -0.56]), fn(() => UPB())],   // banc réglable redressé entre deux colonnes
+      props: [tower(0.82, -0.62, 2.2, { hp: 0.88 }), tower(-0.82, -0.62, 2.2, { hp: 0.88 }), cableTo('L', [0.80, 0.88, -0.56]), cableTo('R', [-0.80, 0.88, -0.56]), fn(() => UPB())],   // banc réglable redressé entre deux colonnes
       poses: {
         a: { float: true, pelvis: [0, 0.625, 0], rot: [-6, 0, 0], neck: [6, 0, 0], lL: flatF(0.20, 0.45), lR: flatF(-0.20, 0.45),
           aL: grip([0.36, 1.04, 0.02], [0, 0.1, 1], [0, -1, 0.1], { p: [1, 0.1, -1] }), aR: grip([-0.36, 1.04, 0.02], [0, 0.1, 1], [0, -1, 0.1], { p: [-1, 0.1, -1] }) },
@@ -439,7 +449,7 @@
       seq: [['a', 0.4, 1.1], ['b', 0.3, 1.2]] },
 
     { id: 'e2144', lib: true, interp: 'fk', name: 'Développé poitrine assis à la poulie', en: 'Cable seated chest press', mus: mus(m2('pec', 1), m2('delt', 2)), cam: { yaw: 35, pitch: 10 },
-      props: [tower(0.80, -0.60, 2.2), tower(-0.80, -0.60, 2.2), cableTo('L', [0.78, 0.88, -0.56]), cableTo('R', [-0.78, 0.88, -0.56]),
+      props: [tower(0.80, -0.60, 2.2, { hp: 0.88 }), tower(-0.80, -0.60, 2.2, { hp: 0.88 }), cableTo('L', [0.78, 0.88, -0.56]), cableTo('R', [-0.78, 0.88, -0.56]),
         fn(() => [MESH('chest', [0, 0, -0.275]), hid(tbox([0, 0.894, -0.27], [0.34, 0.62, 0.07], -8, PAD, { name: 'dossier' }))])],
       poses: {
         a: { float: true, pelvis: [0, 0.689, 0.0], rot: [-6, 0, 0], neck: [6, 0, 0], lL: flatF(0.22, 0.45), lR: flatF(-0.22, 0.45),
@@ -562,7 +572,7 @@
 
     { id: 'e0162', lib: true, interp: 'arc', tendu: 12, name: 'Élévation frontale à la poulie', en: 'Cable front raise', mus: mus(m2('delt', 1), m2('pec', 2)), cam: { yaw: 50, pitch: 8 },
       /* Référence : barre droite tenue à deux mains, câble de la poulie basse derrière soi qui passe entre les jambes. */
-      props: [tower(0, -0.62, 2.2), fn((C) => { const a = C.hand('L').grip, b = C.hand('R').grip; const m = C.mul(C.add(a, b), 0.5); const u = C.norm(C.sub(a, b));
+      props: [tower(0, -0.62, 2.2, { hp: 0.07 }), fn((C) => { const a = C.hand('L').grip, b = C.hand('R').grip; const m = C.mul(C.add(a, b), 0.5); const u = C.norm(C.sub(a, b));
         return [cyl(C.add(m, C.mul(u, -0.30)), C.add(m, C.mul(u, 0.30)), 0.014, BAR, { held: true, name: 'barre' }), cyl(m, [0, 0.07, -0.56], 0.006, CABLE, { soft: true }), sph([0, 0.07, -0.56], 0.035, FRAME, { name: 'poulie' })]; })],
       poses: {
         a: { pelvis: [0, 0.92, 0], rot: [2, 0, 0], lL: flatF(0.22, 0.02, { toe: [0.25, 0, 1] }), lR: flatF(-0.22, 0.02, { toe: [-0.25, 0, 1] }),
@@ -574,7 +584,7 @@
 
     { id: 'e0164', lib: true, interp: 'arc', tendu: 12, name: 'Élévation frontale des épaules à la poulie', en: 'Cable front shoulder raise', mus: mus(m2('delt', 1)), cam: { yaw: 20, pitch: 8 },
       /* Référence : une poignée dans chaque main, chaque câble vient de la poulie basse du même côté. */
-      props: [crossover(1.05, -0.10), cableTo('L', [1.00, 0.15, -0.10]), cableTo('R', [-1.00, 0.15, -0.10])],
+      props: [crossover(1.05, -0.10, 0.15), cableTo('L', [1.00, 0.15, -0.10]), cableTo('R', [-1.00, 0.15, -0.10])],
       poses: {
         a: { pelvis: [0, 0.92, 0], lL: flatF(0.19, 0.02), lR: flatF(-0.19, 0.02),
           aL: reach(SH(1), [0.30, 0.78, 0.10], [-0.5, 0, -1], { p: [0.4, 0, -1] }), aR: reach(SH(-1), [-0.30, 0.78, 0.10], [0.5, 0, -1], { p: [-0.4, 0, -1] }) },
@@ -585,7 +595,7 @@
 
     { id: 'e0178', lib: true, interp: 'arc', tendu: 12, name: 'Élévation latérale à la poulie', en: 'Cable lateral raise', mus: mus(m2('delt', 1)), cam: { yaw: 10, pitch: 8 },
       /* Référence : vis-à-vis, chaque main tient le câble de la poulie basse du côté opposé ; les câbles se croisent devant le bassin. */
-      props: [crossover(1.05, 0.30), cableTo('L', [-1.00, 0.15, 0.30]), cableTo('R', [1.00, 0.15, 0.30])],
+      props: [crossover(1.05, 0.30, 0.15), cableTo('L', [-1.00, 0.15, 0.30]), cableTo('R', [1.00, 0.15, 0.30])],
       poses: {
         a: { pelvis: [0, 0.92, 0], lL: flatF(0.15, 0.02), lR: flatF(-0.15, 0.02),
           aL: reach(SH(1), [0.08, 0.84, 0.36], [0, 0, -1], { p: [1, 0, -0.5] }), aR: reach(SH(-1), [-0.08, 0.84, 0.36], [0, 0, -1], { p: [-1, 0, -0.5] }) },
@@ -624,7 +634,7 @@
       seq: [['a', 0.3, 1.2], ['b', 0.3, 1.3]] },
 
     { id: 'e0154', lib: true, interp: 'arc', tendu: 14, name: 'Oiseau croisé à la poulie (vis-à-vis)', en: 'Cable cross-over revers fly', mus: mus(m2('deltP', 1), m2('rhomb', 2)), cam: { yaw: 150, pitch: 22 },
-      props: [crossover(1.05, 0.25), cableTo('L', [-1.00, 0.12, 0.25]), cableTo('R', [1.00, 0.12, 0.25])],
+      props: [crossover(1.05, 0.25, 0.12), cableTo('L', [-1.00, 0.12, 0.25]), cableTo('R', [1.00, 0.12, 0.25])],
       poses: {
         a: { pelvis: [0, 0.88, -0.14], rot: [76, 0, 0], neck: [-30, 0, 0], lL: flatF(0.15, 0.02, { p: [0.2, 0, 1] }), lR: flatF(-0.15, 0.02, { p: [-0.2, 0, 1] }),
           aL: grip([-0.05, 0.47, 0.34], [0, -1, 0], [-1, 0, 0], { p: [1, 0.3, 0] }), aR: grip([0.05, 0.58, 0.44], [0, -1, 0], [1, 0, 0], { p: [-1, 0.3, 0] }) },
@@ -674,7 +684,7 @@
       seq: [['a', 0.3, 1.1], ['b', 0.3, 1.2]] },
 
     { id: 'e0240', lib: true, interp: 'arc', tendu: 14, name: 'Oiseau allongé sur le dos à la poulie', en: 'Cable supine reverse fly', mus: mus(m2('deltP', 1)), cam: { yaw: 50, pitch: 25 },
-      props: [fn(() => bench(-0.80, 0.13, 0.44)), crossover(0.95, -0.30), cableTo('L', [-0.90, 2.05, -0.30]), cableTo('R', [0.90, 2.05, -0.30])],
+      props: [fn(() => bench(-0.80, 0.13, 0.44)), crossover(0.95, -0.30, 2.05), cableTo('L', [-0.90, 2.05, -0.30]), cableTo('R', [0.90, 2.05, -0.30])],
       poses: {
         a: { float: true, pelvis: [0, 0.605, 0.05], rot: [-90, 0, 0], neck: [8, 0, 0], lL: flatF(0.22, 0.60, { p: [0.2, 1, 0.4] }), lR: flatF(-0.22, 0.60, { p: [-0.2, 1, 0.4] }),
           aL: grip([0.12, 1.22, -0.44], [0, 1, 0], [-1, 0, 0], { p: [1, -0.2, 0] }), aR: grip([-0.12, 1.22, -0.44], [0, 1, 0], [1, 0, 0], { p: [-1, -0.2, 0] }) },
@@ -752,7 +762,7 @@
       seq: [['a', 0.3, 1.1], ['b', 0.4, 1.1]] },
 
     { id: 'e0238', lib: true, interp: 'arc', tendu: 14, name: 'Tirage bras tendus à la poulie', en: 'Cable straight arm pulldown', mus: mus(m2('lat', 1), m2('deltP', 2), m2('triceps', 2)), cam: { yaw: 120, pitch: 10 },
-      props: [tower(0, 0.85, 2.3, { w: 0.6 }), fn((C) => { const a = C.hand('L').grip, b = C.hand('R').grip; const m = C.mul(C.add(a, b), 0.5); const u = C.norm(C.sub(a, b));
+      props: [tower(0, 0.85, 2.3, { w: 0.6, hp: 2.15 }), fn((C) => { const a = C.hand('L').grip, b = C.hand('R').grip; const m = C.mul(C.add(a, b), 0.5); const u = C.norm(C.sub(a, b));
         return [cyl(C.add(m, C.mul(u, -0.33)), C.add(m, C.mul(u, 0.33)), 0.014, BAR, { held: true, name: 'barre' }), cyl(m, [0, 2.15, 0.75], 0.006, CABLE, { soft: true }), sph([0, 2.15, 0.75], 0.04, FRAME, { name: 'poulie' })]; })],
       poses: {
         a: { pelvis: [0, 0.91, -0.05], rot: [16, 0, 0], neck: [-6, 0, 0], lL: flatF(0.14, -0.02), lR: flatF(-0.14, -0.02),
@@ -774,7 +784,7 @@
       seq: [['a', 0.3, 1.1], ['b', 0.4, 1.1]] },
 
     { id: 'e0214', lib: true, name: 'Rowing assis unilatéral alterné à la poulie', en: 'Cable seated one arm alternate row', mus: mus(m2('rhomb', 1), m2('lat', 2), m2('deltP', 2), m2('trap', 2)), cam: { yaw: 230, pitch: 10 },
-      props: [fn(() => bench(-1.10, 0.20, 0.45)), tower(0, 1.75, 2.1, { w: 0.6 }), cableTo('L', [0.10, 1.05, 1.62]), cableTo('R', [-0.10, 1.05, 1.62])],
+      props: [fn(() => bench(-1.10, 0.20, 0.45)), tower(0, 1.75, 2.1, { w: 0.6, hp: 1.05 }), cableTo('L', [0.10, 1.05, 1.62]), cableTo('R', [-0.10, 1.05, 1.62])],
       poses: {
         r: { float: true, pelvis: [0, 0.606, 0.0], rot: [0, 0, 0], lL: flatF(0.20, 0.45), lR: flatF(-0.20, 0.45),
           aL: grip([0.18, 1.08, 0.62], [-0.03, 0.01, 1], [-1, 0, -0.03], { p: [1, -0.4, 0] }), aR: grip([-0.18, 1.08, 0.62], [0.03, 0.01, 1], [1, 0, -0.03], { p: [-1, -0.4, 0] }) },
@@ -949,7 +959,7 @@
       seq: [['a', 0.3, 1.2], ['b', 0.3, 1.2]] },
 
     { id: 'e0200', lib: true, name: 'Extension triceps à la corde, poulie haute', en: 'Cable pushdown (with rope attachment)', mus: mus(m2('triceps', 1)), cam: { yaw: 70, pitch: 8 },
-      props: [tower(0, 0.70, 2.3, { w: 0.6 }), fn((C) => { const a = C.hand('L'), b = C.hand('R'); const m = C.mul(C.add(a.grip, b.grip), 0.5); const j = C.add(m, [0, 0.16, 0.03]); const RO = [0.42, 0.38, 0.32];
+      props: [tower(0, 0.70, 2.3, { w: 0.6, hp: 2.15 }), fn((C) => { const a = C.hand('L'), b = C.hand('R'); const m = C.mul(C.add(a.grip, b.grip), 0.5); const j = C.add(m, [0, 0.16, 0.03]); const RO = [0.42, 0.38, 0.32];
         return [cyl(C.add(a.grip, [0, -0.06, 0]), j, 0.012, RO, { held: true, name: 'corde' }), cyl(C.add(b.grip, [0, -0.06, 0]), j, 0.012, RO, { held: true, name: 'corde' }),
           sph(C.add(a.grip, [0, -0.07, 0]), 0.02, RO, { held: true }), sph(C.add(b.grip, [0, -0.07, 0]), 0.02, RO, { held: true }), cyl(j, [0, 2.15, 0.62], 0.006, CABLE, { soft: true }), sph([0, 2.15, 0.62], 0.04, FRAME, { name: 'poulie' })]; })],
       poses: {
@@ -961,7 +971,7 @@
       seq: [['a', 0.3, 1.1], ['b', 0.3, 1.1]] },
 
     { id: 'e0247', lib: true, name: 'Curl poignets à la poulie', en: 'Cable wrist curl', mus: mus(m2('forearm', 1)), cam: { yaw: 50, pitch: 15 },
-      props: [fn(() => bench(-0.90, 0.12, 0.45)), tower(0, 1.30, 2.0, { w: 0.6 }), fn((C) => { const a = C.hand('L').grip, b = C.hand('R').grip; const m = C.mul(C.add(a, b), 0.5); const u = C.norm(C.sub(a, b));
+      props: [fn(() => bench(-0.90, 0.12, 0.45)), tower(0, 1.30, 2.0, { w: 0.6, hp: 0.15 }), fn((C) => { const a = C.hand('L').grip, b = C.hand('R').grip; const m = C.mul(C.add(a, b), 0.5); const u = C.norm(C.sub(a, b));
         return [cyl(C.add(m, C.mul(u, -0.28)), C.add(m, C.mul(u, 0.28)), 0.014, BAR, { held: true, name: 'barre' }), cyl(m, [0, 0.15, 1.20], 0.006, CABLE, { soft: true }), sph([0, 0.15, 1.20], 0.04, FRAME, { name: 'poulie' })]; })],
       poses: {
         a: { float: true, pelvis: [0, 0.606, -0.04], rot: [34, 0, 0], neck: [-14, 0, 0], lL: flatF(0.16, 0.45), lR: flatF(-0.16, 0.45),
