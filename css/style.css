@@ -399,7 +399,8 @@ span.mini { width: 36px; }
 /* glisser pour supprimer */
 .swipe { position: relative; overflow: hidden; border-radius: inherit; }
 .swipe-c { position: relative; z-index: 1; touch-action: pan-y; background: var(--card); will-change: transform; }
-.swipe-del { position: absolute; right: 0; top: 0; bottom: 0; width: 88px; border: 0; background: var(--danger); color: #fff; display: grid; place-items: center; }
+.swipe-del { position: absolute; right: 0; top: 0; bottom: 0; width: 120px; padding: 0 0 0 32px; border: 0; background: var(--danger); color: #fff; display: grid; place-items: center; }   /* 0.11.2 : 32 px cachés sous la carte, le rouge remplit ses coins arrondis */
+.swipe.full > .swipe-del { place-items: center start; padding-left: 64px; }
 .swipe-del .ic { width: 22px; height: 22px; }
 
 /* séance du jour, séance : liste d'exercices */

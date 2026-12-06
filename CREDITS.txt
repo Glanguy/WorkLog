@@ -22,13 +22,13 @@ WorkLog - crédits des données et des images
   · « CC0 - Kettlebell » par plaggy (sketchfab.com/3d-models/cc0-kettlebell-801a68fa3ed449258bac6ee023446c15) → kettlebell.
   · « Low Poly Fitness Ball » par Nazzareno Giannelli (sketchfab.com/3d-models/low-poly-fitness-ball-7779eade266147c7a1468cce204de827) → swiss ball.
   Autres sources (usage personnel ; pas de licence de redistribution explicite) :
-  · CadNav : rowing assis à la poulie (B102), tirage vertical (B101).
   · Movement (movement.com.br) : Hack Machine (fichier fourni par le fabricant).
   · 3D Warehouse (General Model License) : Le Forzz LFI-013A V2 Mesa Flexora (leg curl allongé), Movement EDGE Abdutor/Adutor (adducteurs),
-    « ST Chest Press » (presse pectoraux), Intenza EL04 Shoulder Press (presse épaules), Intenza DL12 Assisted Chin/Dip (traction assistée),
+    Intenza EL04 Shoulder Press (presse épaules), Intenza DL12 Assisted Chin/Dip (traction assistée),
     « hiper-extencion » (banc à lombaires 45°).
   · Modèle SketchUp de presse à leviers convergents (source d'origine non indiquée dans le fichier) : développé décliné.
-- Machines dessinées pour WorkLog (models/mat/vis_a_vis.bin, colonne.bin, tapis.bin, spinning.bin, stepmill.bin) : modèles originaux
+- Machines dessinées pour WorkLog (models/mat/vis_a_vis.bin, colonne.bin, tapis.bin, spinning.bin, stepmill.bin,
+  lat.bin, rowc.bin, chest.bin, rameur.bin, elliptique.bin) : modèles originaux
   du projet, sans source extérieure.
 - Police Hubot Sans (fonts/hubot-sans-*.woff2) : Copyright 2021 The Hubot Sans Project Authors (github.com/github/hubot-sans),
   licence SIL Open Font License 1.1 (fonts/OFL.txt). Fichiers fournis par Fontsource, non modifiés.

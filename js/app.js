@@ -14,7 +14,7 @@
   const BACKUP_KEY = 'worklog.backup.v1';
   const ARCHIVE_KEY = 'worklog.archive.v1';
   const DATA_V = 2;
-  const APP_VERSION = '0.11.0';
+  const APP_VERSION = '0.11.2';
   const SYNC_KEY = 'worklog.sync.v1';   // connexion au NAS : jeton et suivi, gardés sur ce téléphone uniquement
   const LANG_KEY = 'worklog.lang';
   const NS = 'http://www.w3.org/2000/svg';
@@ -1110,7 +1110,9 @@
       else if (anim) hideT = setTimeout(() => wrap.classList.remove('moving'), 200);
       else wrap.classList.remove('moving');
     };
-    const shut = () => { open = false; wrap.classList.remove('open'); setX(0, true); };
+    const shut = () => { open = false; wrap.classList.remove('open', 'full'); del.style.width = ''; setX(0, true); };
+    // 0.11.2 : glisser loin (plus de 60 % de la largeur) supprime sans toucher la poubelle, comme sur iPhone ; le rouge suit le doigt.
+    const farX = () => -Math.max(160, wrap.clientWidth * 0.6);
     content.addEventListener('pointerdown', (e) => {
       if (e.button > 0 || e.target.closest('.handle, input, textarea, select')) return;
       sx = e.clientX; sy = e.clientY; dx = 0; mode = null; pid = e.pointerId;
@@ -1121,13 +1123,22 @@
       if (!mode) {
         if (Math.abs(mx) > 8 && Math.abs(mx) > Math.abs(my) * 1.2) { mode = 'h'; try { content.setPointerCapture(pid); } catch (er) { /* ignoré */ } } else if (Math.abs(my) > 8) mode = 'v';
       }
-      if (mode === 'h') { dx = Math.min(0, Math.max(-130, mx + (open ? -88 : 0))); setX(dx); }
+      if (mode === 'h') {
+        dx = Math.min(0, Math.max(-wrap.clientWidth, mx + (open ? -88 : 0))); setX(dx);
+        del.style.width = Math.max(120, 32 - dx) + 'px'; wrap.classList.toggle('full', dx < farX());
+      }
     });
     const end = (e) => {
       if (e.pointerId !== pid) return;
       pid = null;
       if (mode === 'h') {
         swiped = true; setTimeout(() => { swiped = false; }, 350);
+        if (dx < farX()) {
+          open = false; setX(-wrap.clientWidth, true); del.style.width = wrap.clientWidth + 32 + 'px';
+          setTimeout(() => { wrap.classList.remove('open', 'full'); del.style.width = ''; setX(0); onDelete(); }, 180);
+          mode = null; return;
+        }
+        del.style.width = '';
         open = dx < -44; wrap.classList.toggle('open', open); setX(open ? -88 : 0, true);
       }
       mode = null;
@@ -4799,7 +4810,7 @@
       };
       draw();
       box.append(h('h2', { class: 'bs-title', text: T('Remplacer « {0} »', dn(getEx(id))) }), h('p', { class: 'pq-note', text: T('Même muscle principal. Tes favoris d’abord.') }), list,
-        alts.length > 3 ? h('button', { type: 'button', class: 'btn ghost wide', onclick: () => { page = (page + 1) % Math.ceil(alts.length / 3); pick = page * 3; draw(); } }, icon('swap'), T('Autres propositions')) : null,
+        alts.length > 3 ? h('button', { type: 'button', class: 'btn ghost wide', onclick: () => { page = (page + 1) % Math.ceil(alts.length / 3); pick = page * 3; draw(); } }, icon('swap'), T('Autres propositions')) : '',
         h('button', { type: 'button', class: 'btn acc wide', text: T('Remplacer'), onclick: () => close(() => onPick(alts[pick].id)) }));
     });
   }
@@ -5338,7 +5349,7 @@
         };
         draw();
         box.append(h('h2', { class: 'bs-title', text: T('Remplacer « {0} »', dn(getEx(it.ex))) }), h('p', { class: 'pq-note', text: T('Même muscle, même matériel.') }), list,
-          alts.length > 3 ? h('button', { type: 'button', class: 'btn ghost wide', onclick: () => { page = (page + 1) % Math.ceil(alts.length / 3); pick = page * 3; draw(); } }, icon('swap'), T('Autres propositions')) : null,
+          alts.length > 3 ? h('button', { type: 'button', class: 'btn ghost wide', onclick: () => { page = (page + 1) % Math.ceil(alts.length / 3); pick = page * 3; draw(); } }, icon('swap'), T('Autres propositions')) : '',
           h('button', { type: 'button', class: 'btn acc wide', text: T('Remplacer'), onclick: () => close(() => { x.items[i] = alts[pick]; repaint(); }) }));
       });
     }
@@ -6147,12 +6158,15 @@
     if (!standalone() || window.innerWidth > window.innerHeight) return 0;
     const ae = document.activeElement; if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return 0;
     const g = Math.round(screen.height - window.innerHeight);
+    // 0.11.2 : fenêtre courte mais qui commence déjà sous la barre d'état (marge du haut presque nulle) : la barre est à sa place.
+    if (safeTop() < g / 2) return 0;
     return g > 0 && g < 120 ? g : 0;
   }
+  const safeTop = () => { const a = document.getElementById('app'); return a ? Math.round(parseFloat(getComputedStyle(a).paddingTop) - 14) : 0; };
   function barFix() { document.documentElement.style.setProperty('--tb-fix', barGap() + 'px'); }
   window.addEventListener('resize', barFix);
   window.addEventListener('pageshow', barFix);
-  const barMeasure = () => 'Écran ' + screen.height + ' · fenêtre ' + window.innerHeight + (window.visualViewport ? ' · visible ' + Math.round(visualViewport.height) : '') + ' · plein écran ' + (standalone() ? 'oui' : 'non') + ' · correction ' + barGap() + ' px';
+  const barMeasure = () => 'Écran ' + screen.height + ' · fenêtre ' + window.innerHeight + (window.visualViewport ? ' · visible ' + Math.round(visualViewport.height) : '') + ' · plein écran ' + (standalone() ? 'oui' : 'non') + ' · haut ' + safeTop() + ' · correction ' + barGap() + ' px';
   function diagBoot() {
     if (!diagOn() && !crashOn()) return;
     const log = crashOn() ? diagRead() : [];
@@ -6316,7 +6330,7 @@
     cr.addEventListener('change', () => { lsSet(CRASH_KEY, cr.checked ? '1' : '0'); diagWrite([]); diagApply(); });
     const na = h('input', { type: 'checkbox' });
     na.checked = noAuto();
-    na.addEventListener('change', () => { lsSet(NOAUTO_KEY, na.checked ? '1' : '0'); if (!na.checked) nasSoon(); });
+    na.addEventListener('change', () => { lsSet(NOAUTO_KEY, na.checked ? '1' : '0'); if (na.checked) { clearTimeout(nasTimer); clearTimeout(drvTimer); } else nasSoon(); });   // 0.11.2 : coupe aussi un envoi déjà prévu dans les 4 s
     if (S.settings.diag) wrap.append(h('section', { class: 'sec' }, h('h2', { text: T('Diagnostic') }),
       h('div', { class: 'card' },
         h('label', { class: 'gs-row' }, dg, h('span', { class: 'gl', text: T('Afficher le compteur') })),

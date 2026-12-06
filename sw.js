@@ -3,7 +3,7 @@
    - Liste des exercices : cache d'abord, mise à jour en arrière-plan.
    - Images et animations d'exercices déjà vues : gardées en cache (les plus anciennes sont retirées).
    Les séries, favoris et séances sont dans IndexedDB, pas ici. */
-const CACHE = 'worklog-0.11.0';
+const CACHE = 'worklog-0.11.2';
 const IMG_CACHE = 'worklog-img-v1';
 const IMG_MAX = 1500;   // environ 130 Mo d'images au plus
 let puts = 0;
@@ -11,8 +11,9 @@ const SHELL = ['./', 'index.html', 'css/style.css', 'js/app.js', 'js/i18n.js', '
 const DATA = /\/(data-v3|names-fr|bodymap)\.json$|\/mannequin(\.bin|-peau\.jpg)$/;   // cache d'abord (le mannequin change seulement avec la version)
 const IMG_HOSTS = ['cdn.jsdelivr.net', 'raw.githubusercontent.com'];
 
+// 0.11.2 : installation et réseau sans la copie du cache HTTP du navigateur (un ancien mannequin.js restait après une mise à jour).
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== IMG_CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
@@ -47,7 +48,7 @@ self.addEventListener('fetch', (e) => {
 
   e.respondWith(caches.open(CACHE).then(async (c) => {
     const hit = await c.match(req, { ignoreSearch: true });
-    const net = fetch(req).then((r) => { if (r && r.ok) c.put(req, r.clone()); return r; }).catch(() => null);
+    const net = fetch(req.mode === 'navigate' ? req : new Request(req, { cache: 'no-cache' })).then((r) => { if (r && r.ok) c.put(req, r.clone()); return r; }).catch(() => null);
     if (DATA.test(url.pathname) && hit) { e.waitUntil(net); return hit; }
     const fresh = await Promise.race([net, hit ? timeout(2500) : net]);
     if (fresh && fresh.ok) return fresh;

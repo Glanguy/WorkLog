@@ -510,7 +510,7 @@
   }
   function fitOf(ex) {
     if (ex.fit) return ex.fit;
-    ready(ex); const pts = [];
+    ready(ex); const pts = []; let wait = false;
     for (const s of Object.values(ex.S)) {
       for (const [n, p] of Object.entries(s.J)) pts.push([p, /^(tip|toe|heel|ball|hand|wrist|top)/.test(n) ? 0.035 : 0.1]);
       for (const pr of ex.props || []) {
@@ -521,6 +521,12 @@
           if (q.fit) for (const f of q.fit) pts.push([f, 0]);   // points à garder dans le cadre (machines en maillage)
           if (q.k === 'cyl') pts.push([q.a, q.r], [q.b, q.r]); else if (q.k === 'sph') pts.push([q.c, q.r]);
           else if (q.k === 'box') { const ax = [q.x || [1, 0, 0], q.y || [0, 1, 0], q.z || [0, 0, 1]]; for (const sx of [-0.5, 0.5]) for (const sy of [-0.5, 0.5]) for (const sz of [-0.5, 0.5]) pts.push([add(q.c, add(mul(ax[0], sx * q.s[0]), add(mul(ax[1], sy * q.s[1]), mul(ax[2], sz * q.s[2])))), 0]); }
+          else if (q.k === 'mesh') {   // maillage : 8 coins de la boîte de la pièce, placée comme au rendu (propParts)
+            const m = matGet(q.m); if (!m) { if (MAT[q.m].st === 'wait') wait = true; continue; }
+            const b = q.part ? m.box[q.part] : [m.lo, add(m.lo, m.sc)]; if (!b) continue;
+            const sc = typeof q.s === 'number' ? [q.s, q.s, q.s] : (q.s || [1, 1, 1]); const ax = [q.x || [1, 0, 0], q.y || [0, 1, 0], q.z || [0, 0, 1]];
+            for (const i of [0, 1]) for (const j of [0, 1]) for (const k of [0, 1]) pts.push([add(q.c, add(mul(ax[0], b[i][0] * sc[0]), add(mul(ax[1], b[j][1] * sc[1]), mul(ax[2], b[k][2] * sc[2])))), 0]);
+          }
         }
       }
     }
@@ -528,8 +534,9 @@
     for (const [p, r] of pts) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k] - r); hi[k] = Math.max(hi[k], p[k] + r); }
     const c = mul(add(lo, hi), 0.5); let rad = 0;
     for (const [p, r] of pts) rad = Math.max(rad, len(sub(p, c)) + r);
-    ex.fit = { c, rad: Math.max(rad, 0.5) };
-    return ex.fit;
+    const fit = { c, rad: Math.max(rad, 0.5) };
+    if (!wait) ex.fit = fit;   // maillage pas encore arrivé : recalculé à son arrivée (sinon cadrage trop serré)
+    return fit;
   }
   const COL = { prim: [0.400, 0.290, 0.760, 0.95], sec: [0.640, 0.540, 0.950, 0.86], ink: [0.22, 0.15, 0.2],
     wood: [0.905, 0.800, 0.640], woodDark: [0.800, 0.660, 0.450], band: [0.250, 0.640, 0.560], steel: [0.420, 0.400, 0.480] };
@@ -642,9 +649,8 @@
     gym: ['Gym Tools!LİKE!', 'SuperScriptDEV', BY], legext: ['Seated Leg Curl Trainer', 'Gerhald', BY], legpress: ['Leg Press Machine', 'silentsheri', BY],
     row: ['Seated Row Machine', 'louis_l2y', BY], adjbench: ['Training Bench, Incline Bench', 'XaaH', BY], smith: ['Smith training equipment', 'MrdT', BY],
     kettlebell: ['CC0 - Kettlebell', 'plaggy', BY], ballon: ['Low Poly Fitness Ball', 'Nazzareno Giannelli', BY],
-    rowc: ['Seated row (B102)', 'CadNav', ''], lat: ['Lat pulldown (B101)', 'CadNav', ''],
     hack: ['Hack Machine', 'Movement', ''], legcurl: ['Le Forzz LFI-013A V2', '3D Warehouse', ''], adduct: ['Movement EDGE Abdutor/Adutor', '3D Warehouse', ''],
-    chest: ['ST Chest Press', '3D Warehouse', ''], decl: ['Presse déclinée', 'modèle 3D fourni', ''], shoulder: ['Intenza EL04 Shoulder Press', '3D Warehouse', ''], chin: ['Intenza DL12 Assisted Chin/Dip', '3D Warehouse', ''],
+    decl: ['Presse déclinée', 'modèle 3D fourni', ''], shoulder: ['Intenza EL04 Shoulder Press', '3D Warehouse', ''], chin: ['Intenza DL12 Assisted Chin/Dip', '3D Warehouse', ''],
     hyper: ['hiper-extencion', '3D Warehouse', ''],
   };
   for (const k of ['haltere', 'disques', 'banc_couche', 'banc_plat', 'cage', 'station']) MAT_SRC[k] = MAT_SRC.gym;
@@ -661,7 +667,14 @@
     if (dv.getUint32(0, true) !== 0x544d4c57) throw new Error('fichier matériel inattendu');
     const hl = dv.getUint32(4, true); const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, hl)));
     const base = 8 + hl; const v = (k, T, n) => new T(buf, base + head.views[k][0], n);
-    return { head, parts: head.parts, lo: head.lo, sc: sub(head.hi, head.lo), pos: v('pos', Uint16Array, head.nv * 3), nrm: v('nrm', Int8Array, head.nv * 4), col: v('col', Uint8Array, head.nv * 4), idx: v('idx', Uint16Array, head.ni) };
+    const m = { head, parts: head.parts, lo: head.lo, sc: sub(head.hi, head.lo), pos: v('pos', Uint16Array, head.nv * 3), nrm: v('nrm', Int8Array, head.nv * 4), col: v('col', Uint8Array, head.nv * 4), idx: v('idx', Uint16Array, head.ni) };
+    m.box = {};   // boîte de chaque pièce (repère du modèle), pour le cadrage (fitOf)
+    for (const [k, ch] of Object.entries(head.parts)) {
+      const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+      for (const [v0, nv] of ch) for (let i = v0 * 3; i < (v0 + nv) * 3; i++) { const c = i % 3, x = m.lo[c] + m.pos[i] / 65535 * m.sc[c]; lo[c] = Math.min(lo[c], x); hi[c] = Math.max(hi[c], x); }
+      m.box[k] = [lo, hi];
+    }
+    return m;
   }
   function matGet(name) {
     let m = MAT[name];
@@ -933,6 +946,6 @@
     credit: EN_UI() ? '3D model: “Male base muscular anatomy” by Harshit Prajapati, CC BY 4.0, modified.' : 'Modèle 3D : « Male base muscular anatomy » par Harshit Prajapati, CC BY 4.0, modifié.',
     creditOf: (id) => { const ex = EX.get(id); return ex ? matCredit(ex) : ''; },
     list: () => [...EX.values()].filter((e) => !e.lib).map((e) => ({ id: e.id, name: e.name, en: e.en || '', leaf: e.leaf, p: e.p, s: e.s || [], side: !!e.side, dup: e.dup || [], st: e.st !== false, ck: e.ck || '' })),
-    _dbg: { curlRest, HC, parseMat, snapHands: (id, time, n) => { const ex = EX.get(id); ensureSize(n); const c0 = ex.cam || {}; const cam = { yaw: (c0.yaw ?? 60) * D2R, pitch: (c0.pitch ?? 14) * D2R }; const gl = GL.gl; const px = new Uint8Array(n * n * 4); const cnt = () => { gl.readPixels(0, 0, n, n, gl.RGBA, gl.UNSIGNED_BYTE, px); let c = 0; for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 0 && px[i] > 128) c++; return c; }; drawScene(ex, time, cam, n, n, 0, 3); const vis = cnt(); drawScene(ex, time, cam, n, n, 0, 4); return [vis, cnt()]; }, snap: (id, yaw, pitch, time, n) => { const ex = EX.get(id); ensureSize(n); drawScene(ex, time, { yaw: yaw * D2R, pitch: pitch * D2R }, n, n, 0, true); const gl = GL.gl; const px = new Uint8Array(n * n * 4); gl.readPixels(0, 0, n, n, gl.RGBA, gl.UNSIGNED_BYTE, px); let c = 0, b = 0; for (let i = 0; i < px.length; i += 4) { if (px[i + 3] > 0) { b++; if (px[i] > 128) c++; } } return [c, b]; }, load, state: () => state, EX, timeline, fitOf, ready, blend, solvePose, B, X, BN, qRot, primsOf, boneQ, propCtx, loadRig: (buf) => { RIG = parseRig(buf); return RIG; }, rig: () => RIG, state: () => state },
+    _dbg: { curlRest, HC, parseMat, MAT, snapHands: (id, time, n) => { const ex = EX.get(id); ensureSize(n); const c0 = ex.cam || {}; const cam = { yaw: (c0.yaw ?? 60) * D2R, pitch: (c0.pitch ?? 14) * D2R }; const gl = GL.gl; const px = new Uint8Array(n * n * 4); const cnt = () => { gl.readPixels(0, 0, n, n, gl.RGBA, gl.UNSIGNED_BYTE, px); let c = 0; for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 0 && px[i] > 128) c++; return c; }; drawScene(ex, time, cam, n, n, 0, 3); const vis = cnt(); drawScene(ex, time, cam, n, n, 0, 4); return [vis, cnt()]; }, snap: (id, yaw, pitch, time, n) => { const ex = EX.get(id); ensureSize(n); drawScene(ex, time, { yaw: yaw * D2R, pitch: pitch * D2R }, n, n, 0, true); const gl = GL.gl; const px = new Uint8Array(n * n * 4); gl.readPixels(0, 0, n, n, gl.RGBA, gl.UNSIGNED_BYTE, px); let c = 0, b = 0; for (let i = 0; i < px.length; i += 4) { if (px[i + 3] > 0) { b++; if (px[i] > 128) c++; } } return [c, b]; }, load, state: () => state, EX, timeline, fitOf, ready, blend, solvePose, B, X, BN, qRot, primsOf, boneQ, propCtx, loadRig: (buf) => { RIG = parseRig(buf); return RIG; }, rig: () => RIG, state: () => state },
   };
 })();

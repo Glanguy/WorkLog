@@ -1,5 +1,20 @@
 # WorkLog : historique des versions
 
+## 0.11.2
+**Supprimer d’un geste, nouvelles machines et câbles jaunes**
+- Glisser une série vers la gauche : un glissement court montre la poubelle, il faut la toucher pour supprimer. Un glissement long, au-delà de la moitié de l’écran, supprime tout de suite. « Annuler » reste possible pendant 6 secondes. Le rouge remplit maintenant les coins arrondis de la carte, sans vide.
+- Remplacer un exercice : le mot « null » n’apparaît plus au-dessus du bouton « Remplacer ».
+- Barre du bas : elle n’est plus coupée en bas après un changement de langue.
+- « Pas de sauvegarde automatique » annule aussi un envoi qui était sur le point de partir.
+- Nouvelles machines aux couleurs de WorkLog : tirage vertical, rowing assis à la poulie, presse pectoraux, rameur et elliptique.
+- Les câbles des machines d’adducteurs, de traction assistée et de presse épaules sont jaunes, comme la chaîne des dips lestés.
+- Mise à jour de l’app : les nouveaux fichiers sont toujours téléchargés en entier, jamais repris d’une ancienne copie du téléphone.
+
+## 0.11.1
+**Câbles jaunes et machines entières à l’écran**
+- Exercices à la poulie : le câble que tu tires est maintenant jaune, comme ceux de la machine. La poignée est sombre et la poulie violet clair. Le câble du rameur est jaune aussi.
+- Animations 3D : la machine entière reste dans le cadre, quel que soit l’angle de vue. Sur les grosses machines, le mannequin paraît un peu plus petit.
+
 ## 0.11.0
 **Mise en page plus propre, repos de toute la séance, cardio en 3D et fichier pour la montre**
 - Saisie d’une série : la flèche du type est maintenant dans la case « Série », à droite du chiffre. Le numéro de série, le poids et les répétitions sont alignés sur la même ligne.

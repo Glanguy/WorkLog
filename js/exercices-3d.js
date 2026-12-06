@@ -72,7 +72,6 @@
   const fn = (f) => ({ type: 'fn', f });
   const cyl = (a, b, r, col, o) => Object.assign({ k: 'cyl', a, b, r, col }, o);
   const box = (c, s, col, o) => Object.assign({ k: 'box', c, s, col }, o);
-  const DARK = [0.17, 0.17, 0.19], GREY = [0.36, 0.36, 0.40], SEAT = [0.25, 0.24, 0.28], RUB = [0.10, 0.10, 0.11];
   /* 0.11.0 : machines écrites pour WorkLog avec Forma (models/mat/*.bin), aux 5 couleurs de l'app ; pièces calculées ici aux mêmes couleurs. */
   const MESH = (m, c, o) => Object.assign({ k: 'mesh', m, c }, o);
   const WL = { sombre: [0.086, 0.086, 0.114], chassis: [0.125, 0.125, 0.161], violet: [0.357, 0.231, 1.0], lilas: [0.675, 0.627, 1.0], jaune: [0.902, 1.0, 0.169] };
@@ -184,14 +183,9 @@
     aL: grip([0.20, hy, hz], [0, -0.15, 1], [0, -1, 0], { p: [0.3, -1, -0.3] }), aR: grip([-0.20, hy, hz], [0, -0.15, 1], [0, -1, 0], { p: [-0.3, -1, -0.3] }) });
   const rowProps = [fn((C) => {
     const gl = C.hand('L').grip, gr = C.hand('R').grip, m = C.mul(C.add(gl, gr), 0.5), z = C.J.hipL[2] - 0.06;
-    const out = [box([0, 0.27, -0.325], [0.07, 0.06, 1.25], DARK, { name: 'rail' }), box([0, 0.10, 0.75], [0.10, 0.08, 0.90], DARK), box([0, 0.24, 0.46], [0.03, 0.22, 0.34], DARK), cyl([-0.22, 0.03, -0.92], [0.22, 0.03, -0.92], 0.03, DARK), cyl([0, 0.03, -0.92], [0, 0.24, -0.92], 0.03, DARK),
-      cyl([-0.12, 0.44, 1.18], [0.12, 0.44, 1.18], 0.27, GREY, { name: 'volant' }), box([0, 0.15, 1.18], [0.20, 0.06, 0.20], DARK), cyl([-0.24, 0.03, 1.20], [0.24, 0.03, 1.20], 0.03, DARK),
-      cyl([0, 0.70, 1.10], [0, 1.02, 0.92], 0.015, DARK), box([0, 1.06, 0.90], [0.20, 0.15, 0.03], RUB, { x: [1, 0, 0], y: [0, 0.94, 0.34], z: [0, -0.34, 0.94] }),
-      box([0, 0.335, z], [0.26, 0.05, 0.32], SEAT, { name: 'chariot' }),
-      cyl(C.add(gl, [0.06, 0, 0]), C.add(gr, [-0.06, 0, 0]), 0.016, RUB, { held: true, name: 'poignée' }), cyl(m, ROW_E, 0.005, RUB, { soft: true })];
-    const f = [0, SN(35), CS(35)], u = [0, CS(35), -SN(35)];
-    for (const s of [1, -1]) out.push(box([s * 0.11, ROW_B - 0.026 * u[1] + 0.01 * f[1], ROW_Z - 0.026 * u[2] + 0.01 * f[2]], [0.13, 0.02, 0.30], GREY, { x: [1, 0, 0], y: u, z: f, name: 'cale-pied' }));
-    return out;
+    // 0.11.2 : rameur Forma (models/mat/rameur.bin) : bâti, chariot sous le bassin, poignée au milieu des mains (modélisée à l'attaque, centre (0 ; 0,563 ; 0,672))
+    return [MESH('rameur', [0, 0, 0], { part: 'frame' }), MESH('rameur', [0, 0, z], { part: 'chariot' }),
+      MESH('rameur', C.sub(m, [0, 0.563, 0.672]), { part: 'poignee', held: true }), cyl(m, ROW_E, 0.005, WL.jaune, { soft: true })];   // chaîne tirée : jaune WorkLog (0.11.1)
   })];
   /* Elliptique : pied à plat sur la pédale (dessus de la pédale sur une ellipse de 44 × 15 cm), bras sur les poignées mobiles,
      opposés aux jambes ; buste droit au-dessus des hanches, genou jamais en avant de la pointe du pied (NSCA p717). */
@@ -203,24 +197,28 @@
   const ELL = (aR, bR, aL, bL, wR, wL) => ({ float: true, pelvis: [0, 1.20, 0], rot: [3, 0, 0], neck: [-3, 0, 0],
     lR: ellFoot(-0.10, aR, bR), lL: ellFoot(0.10, aL, bL), aR: ellHand(-1, wR), aL: ellHand(1, wL) });
   const ERMP = [0.10, 0.45, 0.4];   // rampe des galets à l'avant : y = 0,10 + 0,4 (z - 0,45)
+  /* 0.11.2 : elliptique Forma (models/mat/elliptique.bin) : chaque pièce mobile est modélisée dans une pose de référence (voir .scratch/forma/elliptique)
+     et tourne autour de l'axe x : son point p0 est amené en p et sa direction v0 (plan y-z) tournée sur v ; k : étirement le long de z du modèle
+     (bras de pédale : la trajectoire du pied, une ellipse, ne garde pas une longueur fixe entre le maneton et le galet ; étirement de quelques %). */
+  const RX = (part, p0, v0, p, v, o, k = 1) => { v0 = [0, v0[1], k * v0[2]]; const a = Math.atan2(v[1], v[2]) - Math.atan2(v0[1], v0[2]); const cs = Math.cos(a), sn = Math.sin(a); const Y = [0, cs, -sn], Z = [0, sn, cs];
+    return MESH('elliptique', [p[0] - p0[0], p[1] - Y[1] * p0[1] - Z[1] * k * p0[2], p[2] - Y[2] * p0[1] - Z[2] * k * p0[2]], Object.assign({ part, x: [1, 0, 0], y: Y, z: Z, s: [1, 1, k] }, o)); };
+  const EREF = { L: { pin: [0, 0.44, -0.60], gal: [0, 0.2844, 0.911], B: [0, 0.37, 0.08] }, R: { pin: [0, 0.20, -0.60], gal: [0, 0.2413, 0.8032], B: [0, 0.22, 0.08] } };   // pose de référence des pièces (maneton, galet, point du bras sous la pédale)
   const ellProps = [fn((C) => {
-    const out = [cyl([0, 0.04, -0.85], [0, 0.04, 0.98], 0.035, DARK), cyl([-0.24, 0.03, -0.85], [0.24, 0.03, -0.85], 0.03, DARK), cyl([-0.24, 0.03, 0.98], [0.24, 0.03, 0.98], 0.03, DARK),
-      cyl([-0.07, 0.32, -0.60], [0.07, 0.32, -0.60], 0.245, GREY, { name: 'carter' }), cyl([0, 0.04, 0.95], [0, 1.30, 0.74], 0.04, DARK), box([0, 1.34, 0.72], [0.30, 0.16, 0.05], RUB, { x: [1, 0, 0], y: [0, 0.94, -0.34], z: [0, 0.34, 0.94] }),
-      cyl([-EPIV[0] - 0.02, EPIV[1], EPIV[2]], [EPIV[0] + 0.02, EPIV[1], EPIV[2]], 0.025, DARK), cyl([0, EPIV[1], EPIV[2]], [0, EPIV[1], 0.83], 0.03, DARK)];
+    const out = [MESH('elliptique', [0, 0, 0], { part: 'frame' })];
     for (const [sd, s] of [['L', 1], ['R', -1]]) {
       const F = footOf(C, sd); const P = C.sub(C.mul(C.add(F.ball, F.heel), 0.5), C.mul(F.u, 0.046));   // pédale sous tout le pied (dessous du pied à 3,4 cm du milieu talon-avant-pied)
-      const ph = Math.atan2((P[1] - EC[0]) / EB, (P[2] - EC[1]) / EA); const pin = [s * 0.10, 0.32 + 0.12 * Math.sin(ph), -0.60 + 0.12 * Math.cos(ph)];   // maneton : même phase que le pied
+      const ph = Math.atan2((P[1] - EC[0]) / EB, (P[2] - EC[1]) / EA); const pin = [0, 0.32 + 0.12 * Math.sin(ph), -0.60 + 0.12 * Math.cos(ph)];   // maneton : même phase que le pied
       const B = C.sub(P, C.mul(F.u, 0.035)); const dz = B[2] - pin[2], dy = B[1] - pin[1];
       const t = (ERMP[0] + ERMP[2] * (pin[2] - ERMP[1]) - pin[1]) / (dy - ERMP[2] * dz);   // galet sur la rampe
-      const R = [s * 0.10, pin[1] + dy * t, pin[2] + dz * t];
-      const h = C.hand(sd); const piv = [s * EPIV[0], EPIV[1], EPIV[2]]; const l = C.norm(C.sub(h.grip, piv));
-      out.push(box(P, [0.12, 0.025, 0.34], RUB, { x: [1, 0, 0], y: F.u, z: F.f, name: 'pédale' }), cyl(pin, R, 0.02, DARK, { name: 'bras de pédale' }), cyl([s * 0.07, 0.32, -0.60], pin, 0.018, GREY),
-        cyl([s * 0.13, 0.04, 0.40], [s * 0.13, 0.30, 1.05], 0.015, DARK), cyl([s * 0.07, R[1], R[2]], [s * 0.13, R[1], R[2]], 0.03, GREY),
-        cyl(C.sub(piv, C.mul(l, 0.35)), C.sub(h.grip, C.mul(l, 0.07)), 0.018, DARK, { name: 'poignée' }), cyl(C.sub(h.grip, C.mul(l, 0.07)), C.add(h.grip, C.mul(l, 0.10)), 0.021, RUB, { held: true }));
+      const R = [0, pin[1] + dy * t, pin[2] + dz * t]; const E = EREF[sd]; const g = sd === 'L' ? '_g' : '_d';
+      const a0 = C.norm(C.sub(E.gal, E.pin)); const u0 = [0, a0[2], -a0[1]];   // dessus du bras de référence
+      const v0 = C.sub(E.gal, E.pin); const L = C.len(C.sub(R, pin)); const k = Math.sqrt(Math.max(0.01, L * L - v0[1] * v0[1])) / Math.abs(v0[2]);   // bras étiré pour que le galet reste sur la rampe
+      const l = C.norm(C.sub(C.hand(sd).grip, [s * EPIV[0], EPIV[1], EPIV[2]]));
+      out.push(RX('manivelle' + g, [0, 0.32, -0.60], [0, s, 0], [0, 0.32, -0.60], C.sub(pin, [0, 0.32, -0.60])), RX('bras' + g, E.pin, v0, pin, C.sub(R, pin), null, k),
+        RX('pedale' + g, C.add(E.B, C.mul(u0, 0.035)), u0, P, F.u), RX('poignee' + g, [0, EPIV[1], EPIV[2]], [0, SN(76), -CS(76)], [0, EPIV[1], EPIV[2]], l, { held: true }));
     }
     return out;
   })];
-
   WL3D.define([
     /* ------------------------- Étirements : bas du corps ------------------------- */
     { id: 'wl01', name: 'Quadriceps assis', en: "Seated quad stretch", leaf: 'quadriceps', p: 'quadriceps', s: ['psoas'], side: true,
