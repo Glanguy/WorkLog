@@ -1950,5 +1950,5 @@ pre.code { margin: 0 0 10px; padding: 12px 14px; border-radius: 16px; background
   background: var(--card2); border: 1px solid var(--line); color: var(--ink); font: 700 22px/1.2 var(--font); white-space: nowrap; overflow: hidden; pointer-events: none; }
 .calcbub[hidden], .calclive[hidden] { display: none; }
 .calcbub .car { display: inline-block; width: 2px; height: 1.1em; margin: 0 1px; vertical-align: -.15em; background: var(--lav); }
-.calclive { position: fixed; z-index: 60; display: flex; align-items: center; justify-content: center; pointer-events: none; white-space: nowrap; overflow: hidden; }
+.calclive { position: absolute; z-index: 2; margin: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; white-space: nowrap; overflow: hidden; }
 .field.calc.calc-hide { color: transparent; caret-color: transparent; }

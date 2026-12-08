@@ -14,7 +14,7 @@
   const BACKUP_KEY = 'worklog.backup.v1';
   const ARCHIVE_KEY = 'worklog.archive.v1';
   const DATA_V = 2;
-  const APP_VERSION = '0.12.2';
+  const APP_VERSION = '0.13.0';
   const SYNC_KEY = 'worklog.sync.v1';   // connexion au NAS : jeton et suivi, gardés sur ce téléphone uniquement
   const LANG_KEY = 'worklog.lang';
   const NS = 'http://www.w3.org/2000/svg';
@@ -966,9 +966,11 @@
     calcBub.textContent = ''; calcBub.append(inp.value.slice(0, a), h('span', { class: 'car' }), inp.value.slice(a)); calcBub.scrollLeft = calcBub.scrollWidth;
     let n = calcEval(v); if (!Number.isFinite(n)) n = calcEval(v.replace(/[-−+×÷*/(\s]+$/, ''));   // calcul pas fini : résultat de ce qui est complet
     calcLive.textContent = Number.isFinite(n) ? fmtIn(n) : '';
-    const r = inp.getBoundingClientRect(); const cs = getComputedStyle(inp);
+    // 0.13.0 : posé à côté de la case, dans la même carte (en position fixe, il sortait de la case sur iPhone, clavier ouvert).
+    if (calcLive.previousSibling !== inp) inp.after(calcLive);
+    const cs = getComputedStyle(inp);
     const fs0 = inp.style.fontSize; inp.style.fontSize = ''; const fsz = getComputedStyle(inp).fontSize; inp.style.fontSize = fs0;   // taille sans le rétrécissement du calcul
-    Object.assign(calcLive.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', font: cs.font, fontSize: fsz,
+    Object.assign(calcLive.style, { left: inp.offsetLeft + 'px', top: inp.offsetTop + 'px', width: inp.offsetWidth + 'px', height: inp.offsetHeight + 'px', font: cs.font, fontSize: fsz,
       justifyContent: /left|start/.test(cs.textAlign) ? 'flex-start' : /right|end/.test(cs.textAlign) ? 'flex-end' : 'center', paddingLeft: cs.paddingLeft, paddingRight: cs.paddingRight, color: cs.color });
     inp.classList.add('calc-hide');
   }
@@ -979,7 +981,7 @@
       ['+', '−', T('×'), T('÷')].map((k) => h('button', { type: 'button', class: 'ck', 'data-k': k, text: k })),
       h('button', { type: 'button', class: 'ck eq', 'data-k': '=', text: '=' }));
     calcBub = h('div', { class: 'calcbub', hidden: true, 'aria-hidden': 'true' }); calcBar.append(calcBub);
-    calcLive = h('div', { class: 'calclive', hidden: true, 'aria-hidden': 'true' }); document.body.append(calcLive);
+    calcLive = h('div', { class: 'calclive', hidden: true, 'aria-hidden': 'true' });
     document.addEventListener('selectionchange', () => { if (calcTarget && document.activeElement === calcTarget) paintLive(); });
     const press = (b) => {
       const inp = calcTarget;

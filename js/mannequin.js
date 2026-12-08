@@ -655,17 +655,9 @@
   /* ---------- matériel en maillage (models/mat/<nom>.bin, voir CREDITS.txt) ----------
      En-tête JSON { nv, ni, lo, hi, parts:{ pièce:[[v0, nv, i0, ni]…] }, views } puis positions u16x3, normales i8x4, couleurs u8x4, indices u16. */
   const MAT = {};
-  /* Auteur et licence de chaque modèle de machine, affichés sous l'animation (titre, auteur, licence). */
-  const BY = 'CC BY 4.0';
-  const MAT_SRC = {
-    gym: ['Gym Tools!LİKE!', 'SuperScriptDEV', BY], legext: ['Seated Leg Curl Trainer', 'Gerhald', BY], legpress: ['Leg Press Machine', 'silentsheri', BY],
-    row: ['Seated Row Machine', 'louis_l2y', BY], smith: ['Smith training equipment', 'MrdT', BY],
-    ballon: ['Low Poly Fitness Ball', 'Nazzareno Giannelli', BY],
-    hack: ['Hack Machine', 'Movement', ''], legcurl: ['Le Forzz LFI-013A V2', '3D Warehouse', ''], adduct: ['Movement EDGE Abdutor/Adutor', '3D Warehouse', ''],
-    decl: ['Presse déclinée', 'modèle 3D fourni', ''], shoulder: ['Intenza EL04 Shoulder Press', '3D Warehouse', ''], chin: ['Intenza DL12 Assisted Chin/Dip', '3D Warehouse', ''],
-    hyper: ['hiper-extencion', '3D Warehouse', ''],
-  };
-  for (const k of ['banc_couche', 'banc_plat', 'cage', 'station']) MAT_SRC[k] = MAT_SRC.gym;
+  /* Auteur et licence d'un modèle de machine d'origine extérieure, affichés sous l'animation (titre, auteur, licence).
+     0.13.0 : vide, toutes les machines sont dessinées pour WorkLog. */
+  const MAT_SRC = {};
   function matCredit(ex) {
     ready(ex); const seen = new Set(), out = []; const s = Object.values(ex.S)[0];
     for (const pr of ex.props || []) if (pr.type === 'fn') for (const q of primsOf(pr, s)) if (q.k === 'mesh' && MAT_SRC[q.m]) {

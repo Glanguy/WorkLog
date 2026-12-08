@@ -1,5 +1,13 @@
 # WorkLog : historique des versions
 
+## 0.13.0
+**Tout le matériel 3D redessiné aux couleurs de WorkLog**
+- Les 16 machines et bancs qui venaient encore de modèles extérieurs sont redessinés pour WorkLog : presse à cuisses, hack squat, leg extension, leg curl, adducteurs, presse épaules, traction assistée, développé décliné, rowing poitrine, cage, Smith, banc plat, banc couché, barres de dips, banc à lombaires et swiss ball. Tout le matériel 3D de l’app est maintenant original.
+- Chaque machine montre les trois couleurs de l’app : sombre, violet et jaune. Les disques sont violets avec le logo WorkLog, les barres où l’on charge les poids sont jaunes, et les machines à charge guidée montrent leur pile de plaques.
+- Quelques machines sont mieux ajustées au corps : le banc du leg curl soutient tout le buste, les repose-pieds des adducteurs sont sous la semelle, le siège de la presse épaules est sous le corps, et la barre de traction des barres de dips est sous les mains.
+- Le swiss ball est lisse, violet, avec quatre logos WorkLog.
+- Calcul du poids : sur iPhone, le résultat s’affiche maintenant dans la case pendant que tu tapes ton calcul, sans attendre « = ».
+
 ## 0.12.2
 **Saisie d’une série plus claire**
 - Nouvelle série : l’encadré du poids est maintenant le plus grand. L’encadré des répétitions a la même taille que celui du numéro de série. Un poids à trois chiffres se lit en entier.
