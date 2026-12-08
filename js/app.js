@@ -14,7 +14,7 @@
   const BACKUP_KEY = 'worklog.backup.v1';
   const ARCHIVE_KEY = 'worklog.archive.v1';
   const DATA_V = 2;
-  const APP_VERSION = '0.11.2';
+  const APP_VERSION = '0.12.0';
   const SYNC_KEY = 'worklog.sync.v1';   // connexion au NAS : jeton et suivi, gardés sur ce téléphone uniquement
   const LANG_KEY = 'worklog.lang';
   const NS = 'http://www.w3.org/2000/svg';
@@ -206,6 +206,36 @@
     'hip flexors': [], 'calves': ['calves'], 'tibialis': ['tibialis'], 'cardio': [],
     'psoas': [], 'piriformis': ['gluteal'], 'tfl': ['gluteal'], 'rhomboids': ['upper-back'], 'rear delts': ['deltoids'], 'rotator cuff': ['deltoids'],
   };
+  /* 0.12.0 : muscles précis des exercices 3D. Clé du mannequin (mus) -> [nom anglais, nom affiché, muscle du catalogue qui donne la catégorie et la couleur].
+     Une clé de portion colore seulement cette partie du muscle sur le mannequin (js/mannequin.js, MZ). */
+  const PREC = {
+    delt: ['deltoid', T('Deltoïde'), 'shoulders'], deltA: ['front delts', T('Deltoïde antérieur'), 'shoulders'], deltM: ['side delts', T('Deltoïde moyen'), 'shoulders'], deltP: ['rear delts', T('Deltoïde postérieur'), 'shoulders'],
+    cuff: ['rotator cuff', T('Coiffe des rotateurs'), 'shoulders'], supra: ['supraspinatus', T('Supra-épineux'), 'shoulders'], infra: ['infraspinatus', T('Infra-épineux et petit rond'), 'shoulders'],
+    pec: ['pectoralis major', T('Grand pectoral'), 'chest'], pecClav: ['upper chest', T('Grand pectoral, faisceau claviculaire'), 'chest'], pecStern: ['mid chest', T('Grand pectoral, faisceau sterno-costal'), 'chest'], pecAbd: ['lower chest', T('Grand pectoral, faisceau abdominal'), 'chest'],
+    serr: ['serratus', T('Dentelé antérieur'), 'serratus'],
+    trap: ['traps', T('Trapèzes'), 'traps'], trapSup: ['upper traps', T('Trapèze supérieur'), 'traps'], trapMoy: ['middle traps', T('Trapèze moyen'), 'traps'], trapInf: ['lower traps', T('Trapèze inférieur'), 'traps'],
+    rhomb: ['rhomboids', T('Rhomboïdes'), 'middle back'], lat: ['lats', T('Grand dorsal'), 'lats'], grandRond: ['teres major', T('Grand rond'), 'lats'], low: ['lower back', T('Érecteurs du rachis (bas du dos)'), 'lower back'],
+    neck: ['neck', T('Cou'), 'neck'],
+    biceps: ['biceps', T('Biceps'), 'biceps'], bicLong: ['biceps long head', T('Biceps, chef long'), 'biceps'], bicCourt: ['biceps short head', T('Biceps, chef court'), 'biceps'], brach: ['brachialis', T('Brachial'), 'biceps'],
+    triceps: ['triceps', T('Triceps'), 'triceps'], triLong: ['triceps long head', T('Triceps, chef long'), 'triceps'], triLat: ['triceps lateral head', T('Triceps, chef latéral'), 'triceps'], triMed: ['triceps medial head', T('Triceps, chef médial'), 'triceps'],
+    forearm: ['forearms', T('Avant-bras'), 'forearms'], brachio: ['brachioradialis', T('Brachio-radial'), 'forearms'], flex: ['forearm flexors', T('Fléchisseurs du poignet et des doigts'), 'forearms'], ext: ['forearm extensors', T('Extenseurs du poignet et des doigts'), 'forearms'],
+    abs: ['abdominals', T('Grand droit de l’abdomen'), 'abdominals'], obl: ['obliques', T('Obliques'), 'obliques'], psoas: ['psoas', T('Psoas'), 'hip flexors'],
+    glute: ['gluteus maximus', T('Grand fessier'), 'glutes'], moyFess: ['gluteus medius', T('Moyen fessier'), 'abductors'], abd: ['abductors', T('Abducteurs'), 'abductors'], pir: ['piriformis', T('Piriforme'), 'glutes'], tfl: ['tfl', T('Tenseur du fascia lata (TFL)'), 'abductors'],
+    add: ['adductors', T('Adducteurs'), 'adductors'], grandAdd: ['adductor magnus', T('Grand adducteur'), 'adductors'], longAdd: ['adductor longus', T('Long adducteur'), 'adductors'], gracile: ['gracilis', T('Gracile'), 'adductors'], pectine: ['pectineus', T('Pectiné'), 'adductors'],
+    quad: ['quadriceps', T('Quadriceps'), 'quadriceps'], droitFem: ['rectus femoris', T('Droit fémoral'), 'quadriceps'], vasteLat: ['vastus lateralis', T('Vaste latéral'), 'quadriceps'], vasteMed: ['vastus medialis', T('Vaste médial'), 'quadriceps'],
+    ham: ['hamstrings', T('Ischio-jambiers'), 'hamstrings'], bicFem: ['biceps femoris', T('Biceps fémoral'), 'hamstrings'], semi: ['semitendinosus', T('Semi-tendineux et semi-membraneux'), 'hamstrings'],
+    calf: ['calves', T('Mollets'), 'calves'], gastroMed: ['medial gastrocnemius', T('Gastrocnémien médial'), 'calves'], gastroLat: ['lateral gastrocnemius', T('Gastrocnémien latéral'), 'calves'], soleus: ['soleus', T('Soléaire'), 'calves'],
+    tib: ['tibialis', T('Tibial antérieur'), 'tibialis'],
+  };
+  const PREC_PARENT = {};   // nom anglais précis -> muscle du catalogue
+  for (const [en, fr, par] of Object.values(PREC)) { if (!MUSCLES[en]) MUSCLES[en] = fr; PREC_PARENT[en] = par; }
+  /* Muscles précis d'un exercice 3D, depuis ses couleurs sur le mannequin : { p: principaux, s: secondaires } (noms anglais), ou null. */
+  function precOf(id) {
+    const mus = W3 && W3.mus ? W3.mus(id) : null; if (!mus) return null;
+    const p = [], s = [];
+    for (const [k, lvl] of Object.entries(mus)) { const d = PREC[/^(.*?)(L|R)?$/.exec(k)[1]]; if (!d) continue; const l = lvl === 1 ? p : s; if (!l.includes(d[0])) l.push(d[0]); }
+    return p.length || s.length ? { p, s: s.filter((m) => !p.includes(m)) } : null;
+  }
   const SKIN = new Set(['head', 'hair', 'hands', 'feet', 'ankles', 'knees']);
   const frMuscle = (s) => MUSCLES[s] || cap(String(s));
 
@@ -238,6 +268,9 @@
       s.m.forEach((m) => LEAF_OF.set(m, s.id));
     }
   }
+  // 0.12.0 : couleur de catégorie pour les muscles du catalogue sans tuile, puis pour les muscles précis (celle de leur parent).
+  for (const [m, par] of [['serratus', 'abdominals'], ['obliques', 'abdominals'], ['tibialis', 'calves'], ['hip flexors', 'quadriceps']]) if (!LEAF_OF.has(m)) LEAF_OF.set(m, LEAF_OF.get(par));
+  for (const en of Object.keys(PREC_PARENT)) if (!LEAF_OF.has(en) && LEAF_OF.has(PREC_PARENT[en])) LEAF_OF.set(en, LEAF_OF.get(PREC_PARENT[en]));
   const GROUP_LIST = [...GROUPS.values()];
   const topOf = (id) => (GROUPS.get(id) || {}).top;
 
@@ -795,6 +828,7 @@
       S.exercises = []; S.loadError = true;
     }
     if (!BODY) { try { BODY = await getJson('data/bodymap.json'); } catch (e) { BODY = null; } }
+    for (const ex of S.exercises) { const pr = has3d(ex) ? precOf(ex.id) : null; if (pr) { ex.pm = pr.p; ex.sm = pr.s; } }   // 0.12.0
     S.byId = new Map(S.exercises.map((e) => [e.id, e]));
     S.byLeaf = new Map();
     for (const ex of S.exercises) { if (!S.byLeaf.has(ex.leaf)) S.byLeaf.set(ex.leaf, []); S.byLeaf.get(ex.leaf).push(ex); }
@@ -2617,7 +2651,9 @@
   function muscleChips(ex, secM) {
     const g = GROUPS.get(ex.top);
     const chip = (m) => h('span', { class: 'mchip', style: { '--c': mColor(m) }, text: frMuscle(m) });
-    const box = h('div', { class: 'mchips' }, h('span', { class: 'mchip main', style: g ? { '--c': g.color } : null, text: frMuscle(ex.p) }));
+    // 0.12.0 : exercice 3D : ses muscles précis, chacun dans la couleur de sa catégorie.
+    const box = ex.pm && ex.pm.length ? h('div', { class: 'mchips' }, ex.pm.map((m) => h('span', { class: 'mchip main', style: { '--c': mColor(m) }, text: frMuscle(m) })))
+      : h('div', { class: 'mchips' }, h('span', { class: 'mchip main', style: g ? { '--c': g.color } : null, text: frMuscle(ex.p) }));
     if (secM.length) box.append(chip(secM[0]));
     if (secM.length > 1) {
       const more = h('button', { type: 'button', class: 'mchip more', 'aria-expanded': 'false', 'aria-label': T('Voir les autres muscles secondaires ({0})', secM.length - 1), text: T('Voir plus') });
@@ -2651,7 +2687,7 @@
     const fromHome = prevView() === 'home' || prevView() === null;
     wrap.append(h('header', { class: 'bar' }, fromHome ? closeBtn() : backBtn(), h('div', { class: 'grow' }), ex.missing ? null : starBtn(ex.id), fromHome ? null : closeBtn()));
     // Vignette (un appui l'agrandit), nom, muscles
-    const secM = ex.missing ? [] : [...new Set(ex.s)].filter((m) => frMuscle(m) !== frMuscle(ex.p));
+    const secM = ex.missing ? [] : ex.pm ? ex.sm.slice() : [...new Set(ex.s)].filter((m) => frMuscle(m) !== frMuscle(ex.p));
     wrap.append(h('div', { class: 'ex-top big' },
       // 0.9.0 : image en taille réelle (avant : la vignette de liste de 216 px étirée sur toute la largeur, floue). La 3D garde sa vue.
       ex.missing ? null : h('span', { class: 'ex-thumb' }, has3d(ex) ? view3d(ex, true, 'big ex3d')   // 0.9.0 : la 3D tourne au doigt posé dessus, sans toucher d'abord ; ailleurs la page défile
@@ -3396,7 +3432,8 @@
     // 0.8.0 : on choisit d'abord une tuile (Favoris, un muscle, Étirements), puis la liste s'affiche.
     let grp = ui.grp === 'fav' || ui.grp === 'str' || TREE.some((t) => t.id === ui.grp) ? ui.grp : null;
     let sub = typeof ui.sub === 'string' ? ui.sub : 'all';
-    S.getUI = () => ({ q: search.value, tab, open: [...toggled], sType, sGroup, grp, sub, f: { type: F.type, eq: [...F.eq], group: F.group, fav: F.fav, done: F.done, uni: F.uni, home: F.home } });
+    let fine = typeof ui.fine === 'string' ? ui.fine : 'all';   // 0.12.0 : muscle précis choisi dans la catégorie
+    S.getUI = () => ({ q: search.value, tab, open: [...toggled], sType, sGroup, grp, sub, fine, f: { type: F.type, eq: [...F.eq], group: F.group, fav: F.fav, done: F.done, uni: F.uni, home: F.home } });
     search.placeholder = T('Ou cherche un exercice');
     const inTab = (ex) => (tab === 'fav' ? S.favs.has(ex.id) : tab === 'str' ? ex.st : !ex.st);
     const favIn = filePicker(async (f) => { if (await importPart(f, 'favs')) render(); });
@@ -3488,7 +3525,7 @@
         return;
       }
       tabBar.hidden = true;
-      const pickGrp = (g) => { grp = g; sub = 'all'; toggled.clear(); render(); window.scrollTo(0, 0); };
+      const pickGrp = (g) => { grp = g; sub = 'all'; fine = 'all'; toggled.clear(); render(); window.scrollTo(0, 0); };
       if (!grp) {
         // Les tuiles : Favoris, chaque groupe musculaire, Étirements.
         const nMusc = (id) => S.exercises.filter((ex) => ex.top === id && !ex.st).length;
@@ -3521,9 +3558,24 @@
           if (sub !== 'all' && !subs.some((x) => x.id === sub)) sub = 'all';
           body.append(h('div', { class: 'chips scroll', role: 'group', 'aria-label': T('Groupe musculaire') },
             [['all', T('Tout')]].concat(subs.map((x) => [x.id, x.label])).map(([id, label]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(sub === id),
-              onclick: () => { sub = id; render(); } }, label))));
+              onclick: () => { sub = id; fine = 'all'; render(); } }, label))));
         }
-        const list = subs.length ? (sub === 'all' ? subs.flatMap((x) => leafList(x.id)) : leafList(sub)) : leafList(t.id);
+        let list = subs.length ? (sub === 'all' ? subs.flatMap((x) => leafList(x.id)) : leafList(sub)) : leafList(t.id);
+        // 0.12.0 : muscles précis (exercices 3D) de cette catégorie : on peut en choisir un.
+        const leaves = new Set(subs.length ? (sub === 'all' ? subs.map((x) => x.id) : [sub]) : [t.id]);
+        const whole = new Set(TREE.flatMap((x) => (x.m || []).concat(...(x.subs || []).map((s) => s.m))));
+        const fines = [...new Set(list.flatMap((ex) => (ex.pm || []).concat(ex.sm || [])))].filter((m) => !whole.has(m) && leaves.has(LEAF_OF.get(m)))
+          .sort((a, b) => frMuscle(a).localeCompare(frMuscle(b), 'fr'));
+        if (!fines.includes(fine)) fine = 'all';
+        if (fines.length) {
+          body.append(h('div', { class: 'chips scroll', role: 'group', 'aria-label': T('Muscle précis') },
+            [['all', T('Tous les muscles')]].concat(fines.map((m) => [m, frMuscle(m)])).map(([id, label]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(fine === id),
+              onclick: () => { fine = id; render(); } }, label))));
+        }
+        if (fine !== 'all') {   // principal d'abord, puis secondaire
+          const has = (ex, k) => (ex[k] || []).includes(fine);
+          list = list.filter((ex) => has(ex, 'pm') || has(ex, 'sm')).sort((a, b) => has(b, 'pm') - has(a, 'pm'));
+        }
         if (!list.length) { body.append(h('p', { class: 'empty-note', text: T('Aucun exercice dans cette catégorie.') })); return; }
         body.append(h('div', { class: 'results' }, list.map((ex) => exRow(ex))));
         return;

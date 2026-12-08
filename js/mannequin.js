@@ -482,7 +482,18 @@
   /* Clés des muscles dans les exercices -> groupe du modèle (g) ou zone peinte (z). */
   const MG = { quad: 'quadriceps', ham: 'ischios', add: 'adducteurs', abd: 'abducteurs', calf: 'mollets', tib: 'jambiers', glute: 'fessiers', obl: 'obliques', low: 'lombaires',
     lat: 'dorsaux', pec: 'pectoraux', trap: 'trapezes', neck: 'cou', cuff: 'coiffe', delt: 'deltoides', biceps: 'biceps', triceps: 'triceps', forearm: 'avant_bras', serr: 'dentele', abs: 'abdominaux' };
-  const MZ = { psoas: 'psoas', pir: 'piriforme', tfl: 'tfl', rhomb: 'rhomboides', deltP: 'deltpost' };
+  const MZ = { psoas: 'psoas', pir: 'piriforme', tfl: 'tfl', rhomb: 'rhomboides', deltP: 'deltpost',
+    // 0.12.0 : portions de muscle (zones calculées d'après Z-Anatomy, outil worklog-tools/tools/muscles-zones)
+    deltA: 'deltant', deltM: 'deltmoy', bicLong: 'biclong', bicCourt: 'biccourt', brach: 'brachial', triLong: 'trilong', triLat: 'trilat', triMed: 'trimed',
+    brachio: 'brachiorad', flex: 'flechisseurs', ext: 'extenseurs', pecClav: 'pecclav', pecStern: 'pecstern', pecAbd: 'pecabd',
+    trapSup: 'trapsup', trapMoy: 'trapmoy', trapInf: 'trapinf', supra: 'supraep', infra: 'infraep', grandRond: 'grandrond',
+    droitFem: 'droitfem', vasteLat: 'vastelat', vasteMed: 'vastemed', bicFem: 'bicfem', semi: 'semis', gastroMed: 'gastromed', gastroLat: 'gastrolat', soleus: 'soleaire',
+    moyFess: 'moyfess', grandAdd: 'grandadd', longAdd: 'longadd', gracile: 'gracile', pectine: 'pectine' };
+  // Portion -> muscle entier, si l'appareil ne peut pas afficher les portions (trop peu de place pour les couleurs).
+  const MZP = { deltA: 'delt', deltM: 'delt', deltP: 'delt', bicLong: 'biceps', bicCourt: 'biceps', brach: 'biceps', triLong: 'triceps', triLat: 'triceps', triMed: 'triceps',
+    brachio: 'forearm', flex: 'forearm', ext: 'forearm', pecClav: 'pec', pecStern: 'pec', pecAbd: 'pec', trapSup: 'trap', trapMoy: 'trap', trapInf: 'trap',
+    supra: 'cuff', infra: 'cuff', grandRond: 'lat', droitFem: 'quad', vasteLat: 'quad', vasteMed: 'quad', bicFem: 'ham', semi: 'ham',
+    gastroMed: 'calf', gastroLat: 'calf', soleus: 'calf', moyFess: 'abd', grandAdd: 'add', longAdd: 'add', gracile: 'add', pectine: 'add' };
   // Langue de l'interface (réglée dans WorkLog › Réglages).
   function EN_UI() { try { return localStorage.getItem('worklog.lang') === 'en'; } catch (e) { return false; } }
   function define(list) { for (const e of list) EX.set(e.id, Object.assign({}, e, { K: null, S: null, fit: null, tint: null })); }
@@ -543,10 +554,11 @@
   /* Teinte de chaque groupe du modèle et de chaque zone peinte pour un exercice. */
   function tintOf(ex, primOnly) {
     if (ex.tint && !primOnly) return ex.tint;
-    const R = RIG; const g = R.groups.map(() => null); const z = new Float32Array(11 * 4);
+    const R = RIG; const g = R.groups.map(() => null); const z = new Float32Array((1 + 2 * R.zones.length) * 4);
     for (const [key, lvl] of Object.entries(ex.mus || {})) {
       if (primOnly && lvl !== 1) continue;
-      const m = /^(.*?)(L|R)?$/.exec(key); const base = m[1]; const sides = m[2] ? [m[2]] : ['L', 'R'];
+      const m = /^(.*?)(L|R)?$/.exec(key); let base = m[1]; const sides = m[2] ? [m[2]] : ['L', 'R'];
+      if (MZ[base] && !R.zones.includes(MZ[base]) && MZP[base]) base = MZP[base];   // portions indisponibles : muscle entier
       const c = lvl === 1 ? COL.prim : COL.sec;
       for (const s of sides) {
         if (MG[base]) { const i = R.groups.findIndex((x) => x.n === MG[base] + '_' + s); if (i >= 0 && !(g[i] === COL.prim)) g[i] = c; }
@@ -647,13 +659,13 @@
   const BY = 'CC BY 4.0';
   const MAT_SRC = {
     gym: ['Gym Tools!LİKE!', 'SuperScriptDEV', BY], legext: ['Seated Leg Curl Trainer', 'Gerhald', BY], legpress: ['Leg Press Machine', 'silentsheri', BY],
-    row: ['Seated Row Machine', 'louis_l2y', BY], adjbench: ['Training Bench, Incline Bench', 'XaaH', BY], smith: ['Smith training equipment', 'MrdT', BY],
-    kettlebell: ['CC0 - Kettlebell', 'plaggy', BY], ballon: ['Low Poly Fitness Ball', 'Nazzareno Giannelli', BY],
+    row: ['Seated Row Machine', 'louis_l2y', BY], smith: ['Smith training equipment', 'MrdT', BY],
+    ballon: ['Low Poly Fitness Ball', 'Nazzareno Giannelli', BY],
     hack: ['Hack Machine', 'Movement', ''], legcurl: ['Le Forzz LFI-013A V2', '3D Warehouse', ''], adduct: ['Movement EDGE Abdutor/Adutor', '3D Warehouse', ''],
     decl: ['Presse déclinée', 'modèle 3D fourni', ''], shoulder: ['Intenza EL04 Shoulder Press', '3D Warehouse', ''], chin: ['Intenza DL12 Assisted Chin/Dip', '3D Warehouse', ''],
     hyper: ['hiper-extencion', '3D Warehouse', ''],
   };
-  for (const k of ['haltere', 'disques', 'banc_couche', 'banc_plat', 'cage', 'station']) MAT_SRC[k] = MAT_SRC.gym;
+  for (const k of ['banc_couche', 'banc_plat', 'cage', 'station']) MAT_SRC[k] = MAT_SRC.gym;
   function matCredit(ex) {
     ready(ex); const seen = new Set(), out = []; const s = Object.values(ex.S)[0];
     for (const pr of ex.props || []) if (pr.type === 'fn') for (const q of primsOf(pr, s)) if (q.k === 'mesh' && MAT_SRC[q.m]) {
@@ -694,7 +706,7 @@
 
   /* ---------- rendu ---------- */
   const VS_BODY = 'attribute vec3 aP;attribute vec3 aN;attribute vec2 aU;attribute vec4 aJ;attribute vec4 aW;attribute vec4 aZ;attribute vec3 aH;'
-    + 'uniform mat4 uVP;uniform vec4 uB[52];uniform vec3 uLo;uniform vec3 uSc;uniform vec4 uZc[11];uniform float uOut;uniform mediump vec3 uCam;'
+    + 'uniform mat4 uVP;uniform vec4 uB[52];uniform vec3 uLo;uniform vec3 uSc;uniform vec4 uZc[NZC];uniform float uOut;uniform mediump vec3 uCam;'
     + 'uniform vec3 uHO[2];uniform vec3 uHU[2];uniform vec3 uHV[2];uniform vec2 uCurl;uniform vec4 uHC[3];'
     + 'void rt(inout float a,inout float b,inout float na,inout float nb,float pa,float pb,float t){float c=cos(t),s=sin(t);float da=a-pa,db=b-pb;a=pa+da*c-db*s;b=pb+da*s+db*c;float x=na*c-nb*s;nb=na*s+nb*c;na=x;}'
     + 'varying vec3 vN;varying vec3 vW;varying vec2 vU;varying vec4 vZ;varying float vH;'
@@ -714,7 +726,7 @@
     + 'vec3 op=p+2.0*cross(r.xyz,cross(r.xyz,p)+r.w*p)+2.0*(r.w*d.xyz-d.w*r.xyz+cross(r.xyz,d.xyz));'
     + 'vec3 on=nr+2.0*cross(r.xyz,cross(r.xyz,nr)+r.w*nr);'
     + 'vec3 n=normalize(on);op+=n*uOut;if(uOut>0.0){op+=normalize(op-uCam)*uOut*4.0;}'
-    + 'vN=n;vW=op;vU=aU;vec4 zc=uZc[int(aZ.x*255.0+0.5)];vZ=vec4(zc.rgb,1.0)*(step(0.01,zc.a)*aZ.y);gl_Position=uVP*vec4(op,1.0);}';
+    + 'vN=n;vW=op;vU=aU;vec4 zc=uZc[int(aZ.x*255.0+0.5)];vec4 zp=uZc[int(aZ.z*255.0+0.5)];float s1=zc.a*aZ.y,s2=zp.a*aZ.w;vZ=s2>s1?vec4(zp.rgb,1.0)*(step(0.01,zp.a)*aZ.w):vec4(zc.rgb,1.0)*(step(0.01,zc.a)*aZ.y);gl_Position=uVP*vec4(op,1.0);}';
   const FS_BODY = 'precision mediump float;varying vec3 vN;varying vec3 vW;varying vec2 vU;varying vec4 vZ;varying float vH;'
     + 'uniform sampler2D uTex;uniform vec4 uTint;uniform vec3 uL;uniform mediump vec3 uCam;uniform float uMode;uniform vec4 uFlat;'
     + 'void main(){if(uMode>2.5){if(uMode>3.5&&vH<0.5)discard;gl_FragColor=vec4(step(0.5,vH),0.0,0.0,1.0);return;}if(uMode>1.5){float m=max(step(0.01,uTint.a),step(0.3,vZ.a));gl_FragColor=vec4(m,0.0,0.0,1.0);return;}if(uMode>0.5){gl_FragColor=uFlat;return;}'
@@ -750,7 +762,14 @@
     const canvas = document.createElement('canvas'); canvas.width = canvas.height = 2;
     const gl = canvas.getContext('webgl', { alpha: true, antialias: true, depth: true, premultipliedAlpha: true });
     if (!gl) throw new Error('WebGL indisponible');
-    const body = program(gl, VS_BODY, FS_BODY, ['aP', 'aN', 'aU', 'aJ', 'aW', 'aZ', 'aH'], ['uHO', 'uHU', 'uHV', 'uCurl', 'uHC', 'uVP', 'uB', 'uLo', 'uSc', 'uZc', 'uOut', 'uCam', 'uTex', 'uTint', 'uL', 'uMode', 'uFlat']);
+    // 0.12.0 : une couleur par zone et par côté. Environ 70 emplacements pris par le reste du shader ;
+    // si l'appareil n'en a pas assez, on garde les 5 zones d'origine (les portions colorent le muscle entier).
+    const R0 = RIG; const NZ = R0.zones.length;
+    if (NZ > 5 && gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS) < 72 + 1 + 2 * NZ) {
+      const z = new Uint8Array(R0.zone); for (let i = 0; i < z.length; i += 4) { if (z[i] >= 1 + NZ) z[i] = z[i] - NZ + 5; else if (z[i] > 5) { z[i] = 0; z[i + 1] = 0; } z[i + 2] = 0; z[i + 3] = 0; }
+      R0.zone = z; R0.zones = R0.zones.slice(0, 5);
+    }
+    const body = program(gl, VS_BODY.replace('NZC', String(1 + 2 * R0.zones.length)), FS_BODY, ['aP', 'aN', 'aU', 'aJ', 'aW', 'aZ', 'aH'], ['uHO', 'uHU', 'uHV', 'uCurl', 'uHC', 'uVP', 'uB', 'uLo', 'uSc', 'uZc', 'uOut', 'uCam', 'uTex', 'uTint', 'uL', 'uMode', 'uFlat']);
     const prop = program(gl, VS_PROP, FS_PROP, ['aP', 'aN'], ['uVP', 'uM', 'uOut', 'uCam', 'uBase', 'uL', 'uMode', 'uFlat']);
     const mesh = program(gl, VS_MESH, FS_MESH, ['aP', 'aN', 'aC'], ['uVP', 'uM', 'uLo', 'uSc', 'uOut', 'uCam', 'uL', 'uMode', 'uFlat', 'uTn']);
     const R = RIG; const buf = (target, data) => { const b = gl.createBuffer(); gl.bindBuffer(target, b); gl.bufferData(target, data, gl.STATIC_DRAW); return b; };
@@ -943,6 +962,7 @@
 
   window.WL3D = {
     define, view, has: (id) => EX.has(id), lib: (id) => !!(EX.get(id) && EX.get(id).lib),
+    mus: (id) => (EX.get(id) && EX.get(id).mus) || null,   // 0.12.0 : muscles précis annoncés sur la fiche
     credit: EN_UI() ? '3D model: “Male base muscular anatomy” by Harshit Prajapati, CC BY 4.0, modified.' : 'Modèle 3D : « Male base muscular anatomy » par Harshit Prajapati, CC BY 4.0, modifié.',
     creditOf: (id) => { const ex = EX.get(id); return ex ? matCredit(ex) : ''; },
     list: () => [...EX.values()].filter((e) => !e.lib).map((e) => ({ id: e.id, name: e.name, en: e.en || '', leaf: e.leaf, p: e.p, s: e.s || [], side: !!e.side, dup: e.dup || [], st: e.st !== false, ck: e.ck || '' })),

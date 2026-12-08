@@ -1,5 +1,14 @@
 # WorkLog : historique des versions
 
+## 0.12.0
+**Muscles précis et nouveau petit matériel**
+- Fiche d’un exercice en 3D : les muscles sont maintenant précis, par exemple « Deltoïde moyen » ou « Grand pectoral, faisceau claviculaire » au lieu de « Épaules ». Chaque étiquette garde la couleur de son grand groupe.
+- Mannequin 3D : seule la partie du muscle qui travaille est colorée (un faisceau du pectoral, un chef du triceps, le trapèze supérieur, un vaste du quadriceps, un adducteur…).
+- Les muscles des exercices en 3D ont été revus un par un d’après deux livres de référence. Un muscle qui n’est pas cité comme travaillant n’est plus affiché.
+- Bibliothèque : dans un groupe, par exemple Épaules, une rangée « Tous les muscles » permet de choisir un muscle précis. Les exercices où il est principal passent en premier.
+- Haltère, disques, kettlebell et banc réglable redessinés aux couleurs de WorkLog.
+- Curls marteau : le mouvement des bras est corrigé, en particulier le curl marteau croisé.
+
 ## 0.11.2
 **Supprimer d’un geste, nouvelles machines et câbles jaunes**
 - Glisser une série vers la gauche : un glissement court montre la poubelle, il faut la toucher pour supprimer. Un glissement long, au-delà de la moitié de l’écran, supprime tout de suite. « Annuler » reste possible pendant 6 secondes. Le rouge remplit maintenant les coins arrondis de la carte, sans vide.
