@@ -1952,3 +1952,26 @@ pre.code { margin: 0 0 10px; padding: 12px 14px; border-radius: 16px; background
 .calcbub .car { display: inline-block; width: 2px; height: 1.1em; margin: 0 1px; vertical-align: -.15em; background: var(--lav); }
 .calclive { position: absolute; z-index: 2; margin: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; white-space: nowrap; overflow: hidden; }
 .field.calc.calc-hide { color: transparent; caret-color: transparent; }
+
+/* 0.14.0 : écran Anatomie, couche posée par-dessus la page */
+.anat-layer { position: fixed; inset: 0; z-index: 85; background: var(--paper); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; animation: fade .18s ease; }
+.anat-layer > .page { max-width: 520px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 14px) 18px calc(env(safe-area-inset-bottom) + 40px); }
+.anat-layer .bar { position: sticky; top: 0; z-index: 2; background: var(--paper); margin: calc(-1 * (env(safe-area-inset-top) + 14px)) -18px 8px; padding: calc(env(safe-area-inset-top) + 14px) 18px 8px; }
+.anat-layer .bar h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.anat-layer .segb { min-height: 40px; padding: 6px 14px; }
+.anat-stage { display: grid; place-items: center; }
+.anat-stage canvas.m3d { width: 100%; max-width: 420px; height: min(58vh, 460px); touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.anat-sheet { margin-top: 6px; }
+.anat-h { margin: 8px 4px 2px; font-size: 20px; font-weight: 800; }
+.anat-row { min-height: 48px; }
+.anat-row .ic { color: var(--muted); width: 18px; height: 18px; }
+.anat-dot { width: 14px; height: 14px; border-radius: 50%; flex: none; display: inline-block; }
+.anat-all { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; }
+.anat-name { display: flex; align-items: center; gap: 10px; margin: 6px 4px 12px; font-size: 22px; font-weight: 800; letter-spacing: -.01em; }
+.anat-sheet .kicker { margin: 10px 4px 2px; }
+.anat-tx { margin: 0 4px 6px; font-size: 16px; line-height: 1.45; }
+button.mchip { position: relative; font-family: inherit; cursor: pointer; background: transparent; }
+button.mchip::after { content: ''; position: absolute; inset: -9px 0; }
+@media (prefers-reduced-motion: reduce) { .anat-layer { animation: none; } }
+.library .grp-head { flex-wrap: wrap; row-gap: 8px; }
+.library .grp-head h2 { flex: 1 0 auto; max-width: 100%; }

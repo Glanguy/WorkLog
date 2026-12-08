@@ -551,19 +551,22 @@
   }
   const COL = { prim: [0.400, 0.290, 0.760, 0.95], sec: [0.640, 0.540, 0.950, 0.86], ink: [0.22, 0.15, 0.2],
     wood: [0.905, 0.800, 0.640], woodDark: [0.800, 0.660, 0.450], band: [0.250, 0.640, 0.560], steel: [0.420, 0.400, 0.480] };
+  /* Couleur c sur la clé de muscle key (sans L/R : les deux côtés), dans les teintes des groupes (g) et des zones (z). */
+  function tintKey(key, c, g, z) {
+    const R = RIG; const m = /^(.*?)(L|R)?$/.exec(key); let base = m[1]; const sides = m[2] ? [m[2]] : ['L', 'R'];
+    if (MZ[base] && !R.zones.includes(MZ[base]) && MZP[base]) base = MZP[base];   // portions indisponibles : muscle entier
+    for (const s of sides) {
+      if (MG[base]) { const i = R.groups.findIndex((x) => x.n === MG[base] + '_' + s); if (i >= 0 && !(g[i] === COL.prim)) g[i] = c; }
+      else if (MZ[base]) { const zi = 1 + (s === 'L' ? 0 : R.zones.length) + R.zones.indexOf(MZ[base]); if (!(z[zi * 4 + 3] > c[3])) z.set(c, zi * 4); }
+    }
+  }
   /* Teinte de chaque groupe du modèle et de chaque zone peinte pour un exercice. */
   function tintOf(ex, primOnly) {
     if (ex.tint && !primOnly) return ex.tint;
     const R = RIG; const g = R.groups.map(() => null); const z = new Float32Array((1 + 2 * R.zones.length) * 4);
     for (const [key, lvl] of Object.entries(ex.mus || {})) {
       if (primOnly && lvl !== 1) continue;
-      const m = /^(.*?)(L|R)?$/.exec(key); let base = m[1]; const sides = m[2] ? [m[2]] : ['L', 'R'];
-      if (MZ[base] && !R.zones.includes(MZ[base]) && MZP[base]) base = MZP[base];   // portions indisponibles : muscle entier
-      const c = lvl === 1 ? COL.prim : COL.sec;
-      for (const s of sides) {
-        if (MG[base]) { const i = R.groups.findIndex((x) => x.n === MG[base] + '_' + s); if (i >= 0 && !(g[i] === COL.prim)) g[i] = c; }
-        else if (MZ[base]) { const zi = 1 + (s === 'L' ? 0 : R.zones.length) + R.zones.indexOf(MZ[base]); if (!(z[zi * 4 + 3] > c[3])) z.set(c, zi * 4); }
-      }
+      tintKey(key, lvl === 1 ? COL.prim : COL.sec, g, z);
     }
     if (primOnly) return { g, z };
     ex.tint = { g, z }; return ex.tint;
@@ -890,6 +893,13 @@
     if (!w || !h) return;
     const mx = Math.max(w, h); if (mx > 1400) { w = Math.round(w * 1400 / mx); h = Math.round(h * 1400 / mx); }
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    if (v.goal) {   // vue anatomie : rotation douce vers la face demandée
+      const dy = v.goal[0] - v.cam.yaw, dp = v.goal[1] - v.cam.pitch;
+      if (Math.abs(dy) + Math.abs(dp) < 0.003) { v.cam.yaw = v.goal[0]; v.cam.pitch = v.goal[1]; v.goal = null; } else { v.cam.yaw += dy * 0.16; v.cam.pitch += dp * 0.16; }
+    }
+    const pk = v.cam.yaw + ',' + v.cam.pitch + ',' + w + ',' + h;
+    if (v.still && v.pk === pk) return;   // vue immobile : redessinée seulement si l'angle, la taille ou les couleurs changent
+    v.pk = pk;
     ensureSize(Math.max(w, h));
     const time = v.fixed != null ? v.fixed : (now - T0ms) / 1000;
     drawScene(v.ex, time, v.cam, w, h, c.clientWidth < 200 ? 0.0022 : 0.0009);
@@ -917,7 +927,7 @@
   let io = null;
   /* Crée la vue d'un exercice. opts.thumb : vignette (angle fixe) ; sinon grande vue qu'on fait tourner au doigt. */
   function view(id, opts) {
-    const ex = EX.get(id); if (!ex || state === 'ko') return null;
+    const ex = typeof id === 'object' ? id : EX.get(id); if (!ex || state === 'ko') return null;
     try { const t = document.createElement('canvas'); if (!window.WebGLRenderingContext || !t.getContext) return null; } catch (e) { return null; }
     load();
     opts = opts || {};
@@ -952,8 +962,49 @@
     return canvas;
   }
 
+  /* 0.14.0 : vue « anatomie » (écran Anatomie). Mannequin debout immobile, bras un peu écartés, sans matériel.
+     opts.keys : clés de muscle qu'on peut toucher, les portions avant le muscle entier ; opts.onPick(clé ou null).
+     canvas._colors({ clé: [r, g, b, a] }) : couleur par clé (sans L/R : les deux côtés) ; canvas._face('front' | 'back'). */
+  function anat(opts) {
+    opts = opts || {};
+    const arm = (s) => ({ db: [s * 0.30, -1, 0.02], eb: [s * 0.24, -1, 0.10], hand: { db: [s * 0.22, -1, 0.10], nb: [0, 0.1, 1] } });
+    const ex = { id: '_anat', name: '', mus: {}, props: [], cam: { yaw: 0, pitch: 8 }, seq: [['a', 1, 0]], K: null, S: null, fit: null, tint: null,
+      poses: { a: { pelvis: [0, 0.93, 0], lL: { at: [0.11, 0.10, 0.0], foot: 'flat' }, lR: { at: [-0.11, 0.10, 0.0], foot: 'flat' }, aL: arm(1), aR: arm(-1) } } };
+    const canvas = view(ex, { cls: 'm3d-anat', time: 0 }); if (!canvas) return null;
+    const v = canvas._view; v.still = true;
+    canvas.setAttribute('aria-label', EN_UI() ? '3D body, turn it with your finger and touch a muscle' : 'Corps en 3D, à faire tourner au doigt ; touchez un muscle');
+    canvas._colors = (cols) => { if (state !== 'ok') { load().then(() => canvas._colors(cols)); return; } const g = RIG.groups.map(() => null); const z = new Float32Array((1 + 2 * RIG.zones.length) * 4); for (const [k, c] of Object.entries(cols || {})) tintKey(k, c, g, z); ex.tint = { g, z }; v.pk = null; kick(); };
+    canvas._face = (side) => {
+      const y = side === 'back' ? PI : 0; const goal = [v.cam.yaw + Math.atan2(Math.sin(y - v.cam.yaw), Math.cos(y - v.cam.yaw)), 8 * D2R];
+      if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) { v.cam.yaw = goal[0]; v.cam.pitch = goal[1]; v.goal = null; } else v.goal = goal;
+      kick();
+    };
+    // Toucher : un rendu masque par clé, dans l'ordre de la liste ; pixel sous le doigt d'abord, sinon le plus proche à quelques pixels près.
+    const pick = (cx, cy) => {
+      const w = canvas.width, h = canvas.height; if (state !== 'ok' || !w || !h) return null;
+      const rc = canvas.getBoundingClientRect(); const px = Math.round((cx - rc.left) * w / rc.width), py = Math.round(h - 1 - (cy - rc.top) * h / rc.height);
+      const r = Math.round(4 * w / rc.width); const x0 = clamp(px - r, 0, w - 1), y0 = clamp(py - r, 0, h - 1), bw = clamp(px + r, 0, w - 1) - x0 + 1, bh = clamp(py + r, 0, h - 1) - y0 + 1;
+      const gl = GL.gl; const buf = new Uint8Array(bw * bh * 4); let best = null, bd = 1e9;
+      ensureSize(Math.max(w, h));
+      for (const k of opts.keys || []) {
+        ex.mus = { [k]: 1 }; drawScene(ex, 0, v.cam, w, h, 0, true); gl.readPixels(x0, y0, bw, bh, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+        for (let i = 0; i < bw * bh; i++) if (buf[i * 4] > 128) { const d = (x0 + i % bw - px) ** 2 + (y0 + Math.floor(i / bw) - py) ** 2; if (d < bd) { bd = d; best = k; } }
+        if (bd === 0) break;
+      }
+      ex.mus = {}; v.pk = null; kick();
+      return best;
+    };
+    canvas._pick = pick;   // essai sans écran
+    let down = null;
+    canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, id: e.pointerId, far: false }; });
+    canvas.addEventListener('pointermove', (e) => { if (down && e.pointerId === down.id && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) down.far = true; });
+    canvas.addEventListener('pointerup', (e) => { const d = down; down = null; if (d && e.pointerId === d.id && !d.far && opts.onPick) opts.onPick(pick(e.clientX, e.clientY)); });
+    canvas.addEventListener('pointercancel', () => { down = null; });
+    return canvas;
+  }
+
   window.WL3D = {
-    define, view, has: (id) => EX.has(id), lib: (id) => !!(EX.get(id) && EX.get(id).lib),
+    define, view, anat, has: (id) => EX.has(id), lib: (id) => !!(EX.get(id) && EX.get(id).lib),
     mus: (id) => (EX.get(id) && EX.get(id).mus) || null,   // 0.12.0 : muscles précis annoncés sur la fiche
     credit: EN_UI() ? '3D model: “Male base muscular anatomy” by Harshit Prajapati, CC BY 4.0, modified.' : 'Modèle 3D : « Male base muscular anatomy » par Harshit Prajapati, CC BY 4.0, modifié.',
     creditOf: (id) => { const ex = EX.get(id); return ex ? matCredit(ex) : ''; },

@@ -1,5 +1,11 @@
 # WorkLog : historique des versions
 
+## 0.14.0
+**Nouvel écran Anatomie : voir chaque muscle sur le mannequin**
+- Dans la bibliothèque, ouvre un groupe (Épaules, Dos, Jambes…) puis touche « Anatomie » à droite du titre : le mannequin 3D montre chaque muscle du groupe dans sa couleur. Tourne-le au doigt, ou passe de la face au dos avec les boutons « Face » et « Dos ».
+- Touche un muscle sur le mannequin ou dans la liste : il s’allume seul, et tu lis son rôle, à quoi il sert, et les exercices qui le travaillent. Touche un exercice pour ouvrir sa fiche.
+- Sur la fiche d’un exercice, à la bibliothèque comme pendant ta séance, les étiquettes des muscles se touchent : elles ouvrent l’écran Anatomie directement sur ce muscle. La flèche ou le glissé depuis le bord gauche te ramène exactement où tu étais, ta saisie en cours comprise.
+
 ## 0.13.0
 **Tout le matériel 3D redessiné aux couleurs de WorkLog**
 - Les 16 machines et bancs qui venaient encore de modèles extérieurs sont redessinés pour WorkLog : presse à cuisses, hack squat, leg extension, leg curl, adducteurs, presse épaules, traction assistée, développé décliné, rowing poitrine, cage, Smith, banc plat, banc couché, barres de dips, banc à lombaires et swiss ball. Tout le matériel 3D de l’app est maintenant original.

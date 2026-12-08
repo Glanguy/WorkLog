@@ -14,7 +14,7 @@
   const BACKUP_KEY = 'worklog.backup.v1';
   const ARCHIVE_KEY = 'worklog.archive.v1';
   const DATA_V = 2;
-  const APP_VERSION = '0.13.0';
+  const APP_VERSION = '0.14.0';
   const SYNC_KEY = 'worklog.sync.v1';   // connexion au NAS : jeton et suivi, gardés sur ce téléphone uniquement
   const LANG_KEY = 'worklog.lang';
   const NS = 'http://www.w3.org/2000/svg';
@@ -1967,6 +1967,7 @@
     });
   }
   window.addEventListener('popstate', (ev) => {
+    if (anatEl) { closeAnatEl(); const then = anatThen; anatThen = null; if (then) then(); return; }   // 0.14.0 : écran Anatomie
     const st = ev.state && typeof ev.state.i === 'number' ? ev.state : { i: 0, view: 'home', arg: null };
     const i = Math.max(0, st.i | 0);
     if (S.tabTo && i === 0) {   // arrivée sur la page de base après un changement d'onglet (tabGo)
@@ -2736,14 +2737,16 @@
   const mColor = (m) => { const g = GROUPS.get(LEAF_OF.get(m)); return g ? g.color : 'var(--lav)'; };
   function muscleChips(ex, secM) {
     const g = GROUPS.get(ex.top);
-    const chip = (m) => h('span', { class: 'mchip', style: { '--c': mColor(m) }, text: frMuscle(m) });
+    // 0.14.0 : une étiquette touchée ouvre l'écran Anatomie sur ce muscle.
+    const chip = (m, cls, c) => { const k = anatOf(m); return h(k ? 'button' : 'span', Object.assign({ class: 'mchip' + (cls || ''), style: { '--c': c || mColor(m) }, text: frMuscle(m) },
+      k ? { type: 'button', 'aria-label': T('{0} : voir le muscle', frMuscle(m)), onclick: () => openAnat(anatTop(k), k) } : {})); };
     // 0.12.0 : exercice 3D : ses muscles précis, chacun dans la couleur de sa catégorie.
-    const box = ex.pm && ex.pm.length ? h('div', { class: 'mchips' }, ex.pm.map((m) => h('span', { class: 'mchip main', style: { '--c': mColor(m) }, text: frMuscle(m) })))
-      : h('div', { class: 'mchips' }, h('span', { class: 'mchip main', style: g ? { '--c': g.color } : null, text: frMuscle(ex.p) }));
+    const box = ex.pm && ex.pm.length ? h('div', { class: 'mchips' }, ex.pm.map((m) => chip(m, ' main')))
+      : h('div', { class: 'mchips' }, chip(ex.p, ' main', g ? g.color : null));
     if (secM.length) box.append(chip(secM[0]));
     if (secM.length > 1) {
       const more = h('button', { type: 'button', class: 'mchip more', 'aria-expanded': 'false', 'aria-label': T('Voir les autres muscles secondaires ({0})', secM.length - 1), text: T('Voir plus') });
-      const extra = secM.slice(1).map(chip);
+      const extra = secM.slice(1).map((m) => chip(m));
       more.addEventListener('click', () => {
         const open = more.getAttribute('aria-expanded') !== 'true';
         if (open) more.before(...extra); else extra.forEach((c) => c.remove());
@@ -2755,6 +2758,162 @@
     }
     return box;
   }
+  /* ---------- 0.14.0 : écran Anatomie ----------
+     Couche posée par-dessus la page (la page d'en dessous, une séance en cours par exemple, ne bouge pas).
+     Textes : Delavier + Neumann, sources dans worklog-tools/tools/muscles-zones/anatomie-0.14.0.json. [rôle, il sert à] */
+  const ANAT = {
+    delt: [T('Le muscle rond qui coiffe l’épaule. Il a trois parties : avant, côté et arrière.'), T('Lever le bras dans toutes les directions.')],
+    deltA: [T('L’avant de l’épaule, attaché à la clavicule.'), T('Lever le bras devant soi et le tourner vers l’intérieur.')],
+    deltM: [T('Le côté de l’épaule, au-dessus de l’os du bras.'), T('Lever le bras sur le côté.')],
+    deltP: [T('L’arrière de l’épaule, attaché à l’omoplate.'), T('Ramener le bras en arrière et le tourner vers l’extérieur.')],
+    cuff: [T('Quatre petits muscles autour de l’épaule, sous le deltoïde.'), T('Garder l’os du bras bien calé dans l’épaule et le faire tourner.')],
+    supra: [T('Petit muscle sur le dessus de l’omoplate, sous le trapèze.'), T('Lancer le mouvement quand on lève le bras sur le côté.')],
+    infra: [T('Muscles à l’arrière de l’omoplate.'), T('Tourner le bras vers l’extérieur.')],
+    pec: [T('Le grand muscle en éventail de la poitrine.'), T('Pousser devant soi et serrer les bras l’un vers l’autre.')],
+    pecClav: [T('Le haut de la poitrine, attaché à la clavicule.'), T('Pousser et lever le bras vers l’avant et vers le haut, comme au développé incliné.')],
+    pecStern: [T('Le milieu de la poitrine, attaché au sternum et aux côtes.'), T('Serrer les bras devant soi et les ramener le long du corps.')],
+    pecAbd: [T('Le bas de la poitrine, sous le faisceau sterno-costal.'), T('Ramener vers le bas un bras levé, comme aux dips ou au développé décliné.')],
+    serr: [T('Muscle en dents de scie sur le côté des côtes, sous l’aisselle.'), T('Tenir l’omoplate contre les côtes quand on pousse, et la tourner vers le haut quand on lève le bras.')],
+    trap: [T('Grand muscle en losange du haut du dos, du cou jusqu’au milieu du dos.'), T('Hausser, serrer et tourner les omoplates.')],
+    trapSup: [T('Le haut du trapèze, entre le cou et l’épaule.'), T('Hausser les épaules et aider à lever le bras.')],
+    trapMoy: [T('Le milieu du trapèze, entre les omoplates.'), T('Serrer les omoplates l’une vers l’autre.')],
+    trapInf: [T('Le bas du trapèze, en pointe vers le milieu du dos.'), T('Tourner l’omoplate vers le haut quand on lève le bras au-dessus de la tête.')],
+    rhomb: [T('Muscles sous le trapèze, entre la colonne et l’omoplate.'), T('Serrer les omoplates l’une vers l’autre.')],
+    lat: [T('Le plus large muscle du dos, de la taille jusqu’au bras.'), T('Tirer le bras vers le bas et vers l’arrière, comme aux tractions et au rowing.')],
+    grandRond: [T('Petit muscle sous l’aisselle, au bord de l’omoplate.'), T('Aider le grand dorsal à tirer le bras vers le bas et vers l’arrière.')],
+    low: [T('Les muscles le long de la colonne, au bas du dos.'), T('Redresser le dos et le garder droit sous la charge.')],
+    neck: [T('Les muscles du cou, devant, sur les côtés et derrière.'), T('Tenir la tête et la faire bouger.')],
+    biceps: [T('Muscle à deux chefs à l’avant du bras.'), T('Plier le coude et tourner la paume vers le haut.')],
+    bicLong: [T('Le chef extérieur du biceps, qui passe au-dessus de l’épaule.'), T('Plier le coude et tourner la paume vers le haut, avec le chef court.')],
+    bicCourt: [T('Le chef intérieur du biceps, attaché à l’avant de l’épaule.'), T('Plier le coude et aider à lever le bras devant soi.')],
+    brach: [T('Muscle sous le biceps, au bas du bras.'), T('Plier le coude. C’est le fléchisseur le plus profond.')],
+    triceps: [T('Muscle à trois chefs à l’arrière du bras.'), T('Tendre le coude, pour pousser.')],
+    triLong: [T('Le chef intérieur du triceps, attaché à l’omoplate.'), T('Tendre le coude et ramener le bras en arrière.')],
+    triLat: [T('Le chef extérieur du triceps, bien visible sur le côté du bras.'), T('Tendre le coude.')],
+    triMed: [T('Le chef profond du triceps, près du coude.'), T('Tendre le coude.')],
+    forearm: [T('Les muscles de l’avant-bras, entre le coude et la main.'), T('Plier et tendre le poignet, et serrer la prise.')],
+    brachio: [T('Muscle sur le dessus de l’avant-bras, côté pouce.'), T('Plier le coude, surtout main de profil, comme au curl marteau.')],
+    flex: [T('Les muscles du côté paume de l’avant-bras.'), T('Plier le poignet et serrer les doigts.')],
+    ext: [T('Les muscles du dos de l’avant-bras.'), T('Relever le poignet et ouvrir les doigts.')],
+    abs: [T('Le muscle plat devant le ventre, du sternum au pubis.'), T('Enrouler le buste vers le bassin.')],
+    obl: [T('Les muscles des flancs, sur les côtés du ventre.'), T('Tourner le buste et le pencher sur le côté.')],
+    psoas: [T('Muscle profond qui relie le bas du dos au haut de la cuisse.'), T('Lever la cuisse vers le ventre.')],
+    glute: [T('Le grand muscle des fesses.'), T('Tendre la hanche, pour se relever ou pousser le bassin en avant, et tourner la cuisse vers l’extérieur.')],
+    moyFess: [T('Muscle sur le côté de la hanche, au-dessus du grand fessier.'), T('Écarter la jambe sur le côté.')],
+    abd: [T('Les muscles du côté de la hanche : moyen et petit fessiers, tenseur du fascia lata.'), T('Écarter la jambe sur le côté.')],
+    pir: [T('Petit muscle profond sous le grand fessier.'), T('Tourner la cuisse vers l’extérieur.')],
+    tfl: [T('Petit muscle à l’avant et sur le côté de la hanche.'), T('Lever la cuisse vers l’avant et l’écarter sur le côté.')],
+    add: [T('Les muscles de l’intérieur de la cuisse.'), T('Serrer les jambes l’une contre l’autre.')],
+    grandAdd: [T('Le plus gros adducteur, à l’intérieur et à l’arrière de la cuisse.'), T('Serrer les jambes et aider à tendre la hanche.')],
+    longAdd: [T('Adducteur à l’avant de l’intérieur de la cuisse.'), T('Serrer les jambes et aider à lever la cuisse.')],
+    gracile: [T('Muscle long et fin à l’intérieur de la cuisse, de la hanche au genou.'), T('Serrer les jambes et aider à plier le genou.')],
+    pectine: [T('Petit muscle en haut de l’intérieur de la cuisse, près de l’aine.'), T('Serrer les jambes et lever la cuisse.')],
+    quad: [T('Le grand muscle à quatre chefs à l’avant de la cuisse.'), T('Tendre le genou, par exemple pour se relever d’un squat.')],
+    droitFem: [T('Le chef du milieu du quadriceps, qui part du bassin.'), T('Tendre le genou et lever la cuisse.')],
+    vasteLat: [T('Le chef extérieur du quadriceps.'), T('Tendre le genou.')],
+    vasteMed: [T('Le chef intérieur du quadriceps, en goutte au-dessus du genou.'), T('Tendre le genou.')],
+    ham: [T('Les muscles à l’arrière de la cuisse.'), T('Plier le genou et tendre la hanche.')],
+    bicFem: [T('L’ischio-jambier extérieur, à l’arrière de la cuisse.'), T('Plier le genou, tendre la hanche et tourner la jambe vers l’extérieur.')],
+    semi: [T('Les deux ischio-jambiers intérieurs, à l’arrière de la cuisse.'), T('Plier le genou, tendre la hanche et tourner la jambe vers l’intérieur.')],
+    calf: [T('Les muscles à l’arrière de la jambe : gastrocnémiens et soléaire.'), T('Monter sur la pointe des pieds.')],
+    gastroMed: [T('Le chef intérieur du gastrocnémien, le galbe du mollet.'), T('Monter sur la pointe des pieds jambe tendue, et aider à plier le genou.')],
+    gastroLat: [T('Le chef extérieur du gastrocnémien.'), T('Monter sur la pointe des pieds jambe tendue, et aider à plier le genou.')],
+    soleus: [T('Muscle plat sous les gastrocnémiens, au bas du mollet.'), T('Monter sur la pointe des pieds, surtout genou plié, comme aux mollets assis.')],
+    tib: [T('Muscle à l’avant du tibia.'), T('Relever la pointe du pied.')],
+  };
+  // Muscle entier -> ses portions (allumées ensemble quand on touche le muscle entier).
+  const ANAT_CONT = { delt: ['deltA', 'deltM', 'deltP'], cuff: ['supra', 'infra'], pec: ['pecClav', 'pecStern', 'pecAbd'], trap: ['trapSup', 'trapMoy', 'trapInf'],
+    biceps: ['bicLong', 'bicCourt'], triceps: ['triLong', 'triLat', 'triMed'], forearm: ['brachio', 'flex', 'ext'], abd: ['moyFess', 'tfl'],
+    add: ['grandAdd', 'longAdd', 'gracile', 'pectine'], quad: ['droitFem', 'vasteLat', 'vasteMed'], ham: ['bicFem', 'semi'], calf: ['gastroMed', 'gastroLat', 'soleus'] };
+  // Vus de dos d'abord.
+  const ANAT_BACK = new Set(['deltP', 'cuff', 'supra', 'infra', 'trap', 'trapSup', 'trapMoy', 'trapInf', 'rhomb', 'lat', 'grandRond', 'low', 'triceps', 'triLong', 'triLat', 'triMed',
+    'glute', 'moyFess', 'pir', 'ham', 'bicFem', 'semi', 'calf', 'gastroMed', 'gastroLat', 'soleus']);
+  // Nom anglais d'un muscle (catalogue ou précis) -> clé.
+  const ANAT_KEY = { shoulders: 'delt', chest: 'pec', 'middle back': 'rhomb', glutes: 'glute', 'hip flexors': 'psoas' };
+  for (const [k, d] of Object.entries(PREC)) if (!ANAT_KEY[d[0]]) ANAT_KEY[d[0]] = k;
+  const ANAT_PAL = ['#5FA8FF', '#FF6FAE', '#3EE0B5', '#FFA54A', '#E8C547', '#B784FF', '#9FB2D4', '#FF6B6B'];
+  const anatTop = (k) => { const g = GROUPS.get(LEAF_OF.get(PREC[k][2])); return g ? g.top : null; };
+  const anatList = (top) => Object.keys(ANAT).filter((k) => !ANAT_CONT[k] && anatTop(k) === top);
+  const anatHas = (top) => anatList(top).length > 0;
+  // Exercices qui travaillent ce muscle en principal (muscles précis, sinon muscle du catalogue).
+  function anatExercises(k) {
+    const keys = new Set([k].concat(ANAT_CONT[k] || []));
+    const names = new Set(Object.keys(ANAT_KEY).filter((n) => keys.has(ANAT_KEY[n])));
+    return S.exercises.filter((ex) => !ex.st && !ex.missing && (ex.pm ? ex.pm.some((m) => names.has(m)) : names.has(ex.p)))
+      .sort((a, b) => (b.pm ? 1 : 0) - (a.pm ? 1 : 0) || dn(a).localeCompare(dn(b), 'fr'));
+  }
+  const hexRgba = (hx, a) => [parseInt(hx.slice(1, 3), 16) / 255, parseInt(hx.slice(3, 5), 16) / 255, parseInt(hx.slice(5, 7), 16) / 255, a];
+  let anatEl = null; let anatThen = null; let anatPrev = null;
+  function closeAnatEl() {
+    if (!anatEl) return;
+    anatEl.remove(); anatEl = null;
+    document.removeEventListener('keydown', anatKey);
+    app().inert = false; if (navEl) navEl.inert = anatPrev;
+  }
+  const anatKey = (e) => { if (e.key === 'Escape' && !modalClose) history.back(); };
+  /* Ouvre l'écran Anatomie d'un groupe (id de TREE), sur un muscle si key est donné. */
+  function openAnat(top, key) {
+    if (!top || !anatHas(top)) return;
+    closeAnatEl();
+    const list = anatList(top);
+    const col = {}; list.forEach((k, i) => { col[k] = ANAT_PAL[i % ANAT_PAL.length]; });
+    const gLabel = TREE.find((t) => t.id === top).label;
+    let sel = key && ANAT[key] ? key : null;
+    let face = sel && ANAT_BACK.has(sel) ? 'back' : 'front';
+    const cv = W3 && W3.anat ? W3.anat({ keys: list, onPick: (k) => pick(k) }) : null;
+    const stage = h('div', { class: 'anat-stage' }, cv || h('p', { class: 'empty-note', text: T('La 3D n’est pas disponible sur cet appareil. La liste des muscles reste utilisable.') }));
+    const segB = (v, label) => h('button', { type: 'button', class: 'segb', 'aria-pressed': String(face === v), onclick: () => { face = v; paintFace(); } }, label);
+    const seg = h('div', { class: 'seg', role: 'group', 'aria-label': T('Vue') }, segB('front', T('Face')), segB('back', T('Dos')));
+    const sheet = h('section', { class: 'anat-sheet', 'aria-live': 'polite' });
+    function paintFace() {
+      seg.querySelectorAll('.segb').forEach((b, i) => b.setAttribute('aria-pressed', String((i === 0) === (face === 'front'))));
+      if (cv && cv._face) cv._face(face);
+    }
+    function paintModel() {
+      if (!cv || !cv._colors) return;
+      const on = sel ? new Set([sel].concat(ANAT_CONT[sel] || [])) : null;
+      const c = {}; for (const k of list) if (!on || on.has(k)) c[k] = hexRgba(col[k], 0.92);
+      cv._colors(c);
+    }
+    const dot = (k) => h('span', { class: 'anat-dot', style: { background: col[k] || 'var(--lav)' }, 'aria-hidden': 'true' });
+    function paintSheet() {
+      sheet.textContent = '';
+      if (!sel) {
+        sheet.append(h('h2', { class: 'anat-h', text: T('Muscles') }),
+          ...list.map((k) => h('button', { type: 'button', class: 'mrow anat-row', onclick: () => pick(k) }, dot(k), h('span', { class: 'mt' }, h('b', { text: frMuscle(PREC[k][0]) })), icon('right'))));
+        return;
+      }
+      const exs = anatExercises(sel);
+      sheet.append(
+        h('button', { type: 'button', class: 'linkbtn anat-all', onclick: () => pick(null) }, icon('left'), T('Tous les muscles')),
+        h('h2', { class: 'anat-name' }, dot(sel), frMuscle(PREC[sel][0])),
+        h('p', { class: 'kicker', text: T('Rôle') }), h('p', { class: 'anat-tx', text: ANAT[sel][0] }),
+        h('p', { class: 'kicker', text: T('Il sert à') }), h('p', { class: 'anat-tx', text: ANAT[sel][1] }),
+        h('p', { class: 'res-n', text: plural(exs.length, 'exercice', 'exercices') }),
+        exs.length ? h('div', { class: 'results' }, exs.slice(0, 60).map((ex) => h('div', { class: 'exrow' },
+          h('button', { type: 'button', class: 'open', onclick: () => { anatThen = () => go('exercise', ex.id); history.back(); } }, thumb(ex), h('span', { class: 'nm', text: dn(ex) })))))
+          : h('p', { class: 'empty-note', text: T('Aucun exercice de la bibliothèque ne le travaille en principal.') }));
+    }
+    function pick(k) {
+      sel = k && ANAT[k] ? k : null;
+      if (sel) { const f = ANAT_BACK.has(sel) ? 'back' : 'front'; if (f !== face) { face = f; paintFace(); } }
+      paintModel(); paintSheet();
+      anatEl.scrollTop = 0;
+    }
+    anatEl = h('div', { class: 'anat-layer', role: 'dialog', 'aria-modal': 'true', 'aria-label': T('Anatomie') + ' : ' + gLabel },
+      h('main', { class: 'page anat' },
+        h('header', { class: 'bar' }, h('button', { type: 'button', class: 'iconbtn', 'aria-label': T('Retour'), onclick: () => history.back() }, icon('left')),
+          h('h1', { class: 'grow', text: gLabel }), seg),
+        stage, sheet));
+    document.body.append(anatEl);
+    anatPrev = navEl ? navEl.inert : false;
+    app().inert = true; if (navEl) navEl.inert = true;
+    document.addEventListener('keydown', anatKey);
+    history.pushState(Object.assign({}, history.state, { anat: 1 }), '');
+    paintFace(); paintModel(); paintSheet();
+    anatEl.querySelector('.iconbtn').focus({ preventScroll: true });
+  }
+  const anatOf = (m) => { const k = ANAT_KEY[m]; return k && ANAT[k] && anatTop(k) ? k : null; };
   function viewExercise(arg, ui) {
     const id = typeof arg === 'string' ? arg : (arg && arg.id) || '';
     const dayCtx = arg && typeof arg === 'object' && arg.day ? arg.day : null;
@@ -3633,6 +3792,7 @@
       body.append(h('div', { class: 'grp-head' },
         h('button', { type: 'button', class: 'pill', onclick: () => pickGrp(null) }, icon('left'), T('Muscles')),
         h('h2', { text: gLabel }),
+        grp !== 'fav' && grp !== 'str' && !pick && anatHas(grp) ? h('button', { type: 'button', class: 'pill', onclick: () => openAnat(grp) }, icon('body'), T('Anatomie')) : null,
         grp === 'fav' && !pick ? h('button', { type: 'button', class: 'iconbtn', 'aria-label': T('Exporter ou importer les favoris'), onclick: () => actionSheet(T('Favoris'), [
           { icon: 'export', label: T('Exporter les favoris'), run: exportFavs },
           { icon: 'import', label: T('Importer des favoris'), run: () => favIn.click() }]) }, icon('dots', 'fill')) : null,
