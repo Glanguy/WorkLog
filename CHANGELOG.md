@@ -1,5 +1,11 @@
 # WorkLog : historique des versions
 
+## 0.14.1
+**Calcul du poids réparé et écran Anatomie plus simple pour les jambes**
+- Calcul du poids : le résultat s’affiche de nouveau dans la case pendant que tu tapes ton calcul. Il restait invisible sur iPhone.
+- Anatomie, groupe Jambes : la liste montre les muscles entiers (quadriceps, ischio-jambiers, mollets, adducteurs, abducteurs…). Touche-en un : il s’allume en entier, et sa fiche liste ses parties, que tu peux toucher à leur tour.
+- Anatomie : le mannequin prend moins de place, la liste des muscles commence plus haut.
+
 ## 0.14.0
 **Nouvel écran Anatomie : voir chaque muscle sur le mannequin**
 - Dans la bibliothèque, ouvre un groupe (Épaules, Dos, Jambes…) puis touche « Anatomie » à droite du titre : le mannequin 3D montre chaque muscle du groupe dans sa couleur. Tourne-le au doigt, ou passe de la face au dos avec les boutons « Face » et « Dos ».

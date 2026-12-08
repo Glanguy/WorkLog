@@ -1960,7 +1960,7 @@ pre.code { margin: 0 0 10px; padding: 12px 14px; border-radius: 16px; background
 .anat-layer .bar h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .anat-layer .segb { min-height: 40px; padding: 6px 14px; }
 .anat-stage { display: grid; place-items: center; }
-.anat-stage canvas.m3d { width: 100%; max-width: 420px; height: min(58vh, 460px); touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.anat-stage canvas.m3d { width: 100%; max-width: 420px; height: min(40vh, 320px); touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .anat-sheet { margin-top: 6px; }
 .anat-h { margin: 8px 4px 2px; font-size: 20px; font-weight: 800; }
 .anat-row { min-height: 48px; }

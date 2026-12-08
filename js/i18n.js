@@ -44,6 +44,7 @@ window.WL_EN = {
  "Soléaire": "Soleus",
  "Muscle précis": "Specific muscle",
  "Tous les muscles": "All muscles",
+ "Ses parties": "Its parts",
  /* 0.8.8 : simplification (Aujourd’hui, Progrès, sauvegarde, Quand ?) */
  "Dossier vide : glisse une séance ici avec sa pastille de couleur, ou utilise « … » puis « Déplacer vers ».": "Empty folder: drag a workout here by its colour tile, or use “…” then “Move to”.",
  "Dossiers": "Folders",

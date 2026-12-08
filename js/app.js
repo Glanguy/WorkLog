@@ -14,7 +14,7 @@
   const BACKUP_KEY = 'worklog.backup.v1';
   const ARCHIVE_KEY = 'worklog.archive.v1';
   const DATA_V = 2;
-  const APP_VERSION = '0.14.0';
+  const APP_VERSION = '0.14.1';
   const SYNC_KEY = 'worklog.sync.v1';   // connexion au NAS : jeton et suivi, gardés sur ce téléphone uniquement
   const LANG_KEY = 'worklog.lang';
   const NS = 'http://www.w3.org/2000/svg';
@@ -960,7 +960,7 @@
     const v = inp ? inp.value.trim() : '';
     const on = !!inp && !calcBar.hidden && OPS.test(v.replace(/^[-−+]/, ''));
     calcBub.hidden = !on; calcLive.hidden = !on;
-    document.querySelectorAll('.field.calc.calc-hide').forEach((x) => { if (x !== inp || !on) x.classList.remove('calc-hide'); });
+    document.querySelectorAll('.field.calc.calc-hide').forEach((x) => x.classList.remove('calc-hide'));   // 0.14.1 : sinon la couleur lue plus bas est « transparent »
     if (!on) return;
     const a = inp.selectionStart == null ? inp.value.length : inp.selectionStart;
     calcBub.textContent = ''; calcBub.append(inp.value.slice(0, a), h('span', { class: 'car' }), inp.value.slice(a)); calcBub.scrollLeft = calcBub.scrollWidth;
@@ -2833,7 +2833,10 @@
   for (const [k, d] of Object.entries(PREC)) if (!ANAT_KEY[d[0]]) ANAT_KEY[d[0]] = k;
   const ANAT_PAL = ['#5FA8FF', '#FF6FAE', '#3EE0B5', '#FFA54A', '#E8C547', '#B784FF', '#9FB2D4', '#FF6B6B'];
   const anatTop = (k) => { const g = GROUPS.get(LEAF_OF.get(PREC[k][2])); return g ? g.top : null; };
-  const anatList = (top) => Object.keys(ANAT).filter((k) => !ANAT_CONT[k] && anatTop(k) === top);
+  // 0.14.1 : Jambes, trop de portions : la liste montre les muscles entiers, chaque fiche liste ses portions.
+  const ANAT_GROUPED = new Set(['jambes']);
+  const ANAT_PAR = {}; for (const [p, ks] of Object.entries(ANAT_CONT)) for (const k of ks) ANAT_PAR[k] = p;
+  const anatList = (top) => Object.keys(ANAT).filter((k) => anatTop(k) === top && (ANAT_GROUPED.has(top) ? !ANAT_PAR[k] : !ANAT_CONT[k]));
   const anatHas = (top) => anatList(top).length > 0;
   // Exercices qui travaillent ce muscle en principal (muscles précis, sinon muscle du catalogue).
   function anatExercises(k) {
@@ -2856,7 +2859,7 @@
     if (!top || !anatHas(top)) return;
     closeAnatEl();
     const list = anatList(top);
-    const col = {}; list.forEach((k, i) => { col[k] = ANAT_PAL[i % ANAT_PAL.length]; });
+    const col = {}; list.forEach((k, i) => { col[k] = ANAT_PAL[i % ANAT_PAL.length]; (ANAT_CONT[k] || []).forEach((p) => { col[p] = col[k]; }); });
     const gLabel = TREE.find((t) => t.id === top).label;
     let sel = key && ANAT[key] ? key : null;
     let face = sel && ANAT_BACK.has(sel) ? 'back' : 'front';
@@ -2872,7 +2875,7 @@
     function paintModel() {
       if (!cv || !cv._colors) return;
       const on = sel ? new Set([sel].concat(ANAT_CONT[sel] || [])) : null;
-      const c = {}; for (const k of list) if (!on || on.has(k)) c[k] = hexRgba(col[k], 0.92);
+      const c = {}; for (const k of on || list) if (col[k]) c[k] = hexRgba(col[k], 0.92);
       cv._colors(c);
     }
     const dot = (k) => h('span', { class: 'anat-dot', style: { background: col[k] || 'var(--lav)' }, 'aria-hidden': 'true' });
@@ -2884,11 +2887,15 @@
         return;
       }
       const exs = anatExercises(sel);
+      const up = list.includes(sel) ? null : ANAT_PAR[sel];
+      const parts = list.includes(sel) && ANAT_GROUPED.has(top) ? ANAT_CONT[sel] || [] : [];
       sheet.append(
-        h('button', { type: 'button', class: 'linkbtn anat-all', onclick: () => pick(null) }, icon('left'), T('Tous les muscles')),
+        h('button', { type: 'button', class: 'linkbtn anat-all', onclick: () => pick(up) }, icon('left'), up ? frMuscle(PREC[up][0]) : T('Tous les muscles')),
         h('h2', { class: 'anat-name' }, dot(sel), frMuscle(PREC[sel][0])),
         h('p', { class: 'kicker', text: T('Rôle') }), h('p', { class: 'anat-tx', text: ANAT[sel][0] }),
         h('p', { class: 'kicker', text: T('Il sert à') }), h('p', { class: 'anat-tx', text: ANAT[sel][1] }),
+        parts.length ? h('h2', { class: 'anat-h', text: T('Ses parties') }) : null,
+        ...parts.map((k) => h('button', { type: 'button', class: 'mrow anat-row', onclick: () => pick(k) }, dot(k), h('span', { class: 'mt' }, h('b', { text: frMuscle(PREC[k][0]) })), icon('right'))),
         h('p', { class: 'res-n', text: plural(exs.length, 'exercice', 'exercices') }),
         exs.length ? h('div', { class: 'results' }, exs.slice(0, 60).map((ex) => h('div', { class: 'exrow' },
           h('button', { type: 'button', class: 'open', onclick: () => { anatThen = () => go('exercise', ex.id); history.back(); } }, thumb(ex), h('span', { class: 'nm', text: dn(ex) })))))
