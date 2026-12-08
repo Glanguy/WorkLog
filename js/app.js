@@ -14,7 +14,7 @@
   const BACKUP_KEY = 'worklog.backup.v1';
   const ARCHIVE_KEY = 'worklog.archive.v1';
   const DATA_V = 2;
-  const APP_VERSION = '0.12.0';
+  const APP_VERSION = '0.12.2';
   const SYNC_KEY = 'worklog.sync.v1';   // connexion au NAS : jeton et suivi, gardés sur ce téléphone uniquement
   const LANG_KEY = 'worklog.lang';
   const NS = 'http://www.w3.org/2000/svg';
@@ -230,11 +230,69 @@
   const PREC_PARENT = {};   // nom anglais précis -> muscle du catalogue
   for (const [en, fr, par] of Object.values(PREC)) { if (!MUSCLES[en]) MUSCLES[en] = fr; PREC_PARENT[en] = par; }
   /* Muscles précis d'un exercice 3D, depuis ses couleurs sur le mannequin : { p: principaux, s: secondaires } (noms anglais), ou null. */
-  function precOf(id) {
-    const mus = W3 && W3.mus ? W3.mus(id) : null; if (!mus) return null;
+  function precOf(id) { return precFrom(W3 && W3.mus ? W3.mus(id) : null); }
+  function precFrom(mus) {
+    if (!mus) return null;
     const p = [], s = [];
     for (const [k, lvl] of Object.entries(mus)) { const d = PREC[/^(.*?)(L|R)?$/.exec(k)[1]]; if (!d) continue; const l = lvl === 1 ? p : s; if (!l.includes(d[0])) l.push(d[0]); }
     return p.length || s.length ? { p, s: s.filter((m) => !p.includes(m)) } : null;
+  }
+  /* 0.12.1 : muscles précis du catalogue par familles de mouvements, en attendant la 3D de chaque exercice.
+     [motif du nom anglais, modèle (exercice 3D déjà sourcé) ou clés mus sourcées (Delavier, page du PDF), muscles principaux du catalogue acceptés].
+     Première famille qui correspond ; étirements exclus ; aucune famille : muscle entier (pas d'attribution en cas de doute). */
+  const FAM = [
+  [/rear (delt|lateral|fly)|reverse fly|rear raise|face pull/, 'e0380', ['shoulders', 'middle back']],
+  [/external rotation/, 'infra:1 deltP:2', ['shoulders']],                                   // Dp49
+  [/upright row/, 'deltA:1 deltM:1 deltP:1 trap:1', ['shoulders', 'traps']],                 // Dp55
+  [/front raise/, 'e0162', ['shoulders']],
+  [/^(?!.*front).*(lateral raise|side raise)/, 'e0178', ['shoulders']],
+  [/(dumbbell|kettlebell).*(shoulder|overhead|military|arnold) press|(shoulder|overhead|military|arnold) press.*(dumbbell|kettlebell)/, 'e0405', ['shoulders']],
+  [/(shoulder|overhead|military|arnold|push) press/, 'e0091', ['shoulders']],
+  [/shrug/, 'trapSup:1', ['traps']],                                                       // Dp115
+  [/incline.*(fly|flye)/, 'e0179', ['chest']],
+  [/incline.*press|incline.*bench/, 'e0047', ['chest']],
+  [/decline.*(press|bench)/, 'e1300', ['chest']],
+  [/(lever|machine|cable).*chest press|chest press/, 'e0576', ['chest']],
+  [/bench press|floor press/, 'e0025', ['chest']],
+  [/push-?up/, 'e3216', ['chest']],
+  [/(fly|flye|crossover|cross over|pec deck)/, 'e0188', ['chest']],
+  [/pull-?up|chin-?up/, 'e0652', ['lats']],
+  [/straight arm pulldown|pullover|pull-over/, 'e0238', ['lats']],
+  [/pulldown|pull-down/, 'e0150', ['lats']],
+  [/inverted row/, 'e0499', ['lats', 'middle back']],
+  [/(dumbbell|kettlebell).*row/, 'e0292', ['lats', 'middle back']],
+  [/(barbell|t-bar|landmine).*row/, 'e0064', ['lats', 'middle back']],
+  [/(cable|lever|machine|band).*row|seated row/, 'e0861', ['lats', 'middle back']],
+  [/hyperextension|back extension/, 'e0489', ['lower back']],
+  [/^(?!.*good morning).*(romanian|stiff.?leg)/, 'e0085', ['hamstrings', 'glutes']],
+  [/hip thrust|glute bridge|hip lift|lying lifting/, 'e0058', ['glutes', 'hamstrings']],
+  [/leg curl/, 'e0586', ['hamstrings']],
+  [/leg extension/, 'e0585', ['quadriceps']],
+  [/hack squat|leg press/, 'e0743', ['quadriceps', 'glutes']],
+  [/lunge|split squat|one leg squat|single leg squat|pistol/, 'e0068', ['quadriceps', 'glutes']],
+  [/^(?!.*row).*squat/, 'e0043', ['quadriceps', 'glutes']],
+  [/seated calf|calf.*seated/, 'soleus:1', ['calves']],                                    // Dp151
+  [/donkey calf/, 'gastroMed:1 gastroLat:1 soleus:2', ['calves']],                         // Dp150
+  [/calf raise|calves raise|calf press|heel raise/, 'gastroMed:1 gastroLat:1 soleus:1', ['calves']],   // Dp148
+  [/hip adduction|adductor|adduction/, 'e0598', ['adductors']],
+  [/hip abduction|abductor|abduction/, 'moyFess:1', ['abductors', 'glutes']],               // Dp163, Dp165
+  [/(reverse?|palms? down).*wrist curl|wrist extension/, 'ext:1', ['forearms']],                            // Dp15
+  [/wrist curl/, 'e0247', ['forearms']],
+  [/incline.*hammer/, 'e0320', ['biceps']],
+  [/hammer curl/, 'e0313', ['biceps', 'forearms']],
+  [/incline.*curl/, 'e0315', ['biceps']],
+  [/concentration curl/, 'e0297', ['biceps']],
+  [/^(?!.*(reverse|leg|wrist|zottman)).*curl/, 'e0447', ['biceps']],
+  [/pushdown|push-down|pressdown/, 'e0200', ['triceps']],
+  [/lying.*(triceps|tricep) extension|skull ?crusher|lying.*extension/, 'triLong:1 triLat:1 triMed:1', ['triceps']],   // Dp24
+  [/(overhead|french|seated).*(triceps|tricep)? ?(extension|press)/, 'e1749', ['triceps']],
+  [/close.?grip.*(press|bench)/, 'e1731', ['triceps']],
+  [/dip/, 'e0814', ['triceps']],
+  ];
+  function famOf(ex) {
+    if (!ex || ex.st) return null;
+    const n = String(ex.name).toLowerCase(); const f = FAM.find((x) => x[0].test(n) && x[2].includes(ex.p)); if (!f) return null;
+    return f[1].includes(':') ? precFrom(Object.fromEntries(f[1].split(' ').map((x) => { const [k, l] = x.split(':'); return [k, Number(l)]; }))) : precOf(f[1]);
   }
   const SKIN = new Set(['head', 'hair', 'hands', 'feet', 'ankles', 'knees']);
   const frMuscle = (s) => MUSCLES[s] || cap(String(s));
@@ -828,7 +886,7 @@
       S.exercises = []; S.loadError = true;
     }
     if (!BODY) { try { BODY = await getJson('data/bodymap.json'); } catch (e) { BODY = null; } }
-    for (const ex of S.exercises) { const pr = has3d(ex) ? precOf(ex.id) : null; if (pr) { ex.pm = pr.p; ex.sm = pr.s; } }   // 0.12.0
+    for (const ex of S.exercises) { const pr = has3d(ex) ? precOf(ex.id) : famOf(ex); if (pr) { ex.pm = pr.p; ex.sm = pr.s; } }   // 0.12.0 ; 0.12.1 : familles
     S.byId = new Map(S.exercises.map((e) => [e.id, e]));
     S.byLeaf = new Map();
     for (const ex of S.exercises) { if (!S.byLeaf.has(ex.leaf)) S.byLeaf.set(ex.leaf, []); S.byLeaf.get(ex.leaf).push(ex); }
@@ -894,12 +952,35 @@
     if (Number.isFinite(n)) { inp.value = fmtIn(n); inp.dispatchEvent(new Event('input', { bubbles: true })); }
   }
   let calcBar = null; let calcTarget = null;
-  function hideCalc() { if (calcBar) calcBar.hidden = true; calcTarget = null; }
+  /* 0.12.1 (comme Tricount) : pendant un calcul, une bulle au-dessus de la barre montre tout le calcul et le curseur ;
+     la case montre le résultat en direct. « = » le rend définitif. Le texte de la case reste le calcul (enregistrement inchangé). */
+  let calcBub = null; let calcLive = null;
+  function paintLive() {
+    const inp = calcTarget;
+    const v = inp ? inp.value.trim() : '';
+    const on = !!inp && !calcBar.hidden && OPS.test(v.replace(/^[-−+]/, ''));
+    calcBub.hidden = !on; calcLive.hidden = !on;
+    document.querySelectorAll('.field.calc.calc-hide').forEach((x) => { if (x !== inp || !on) x.classList.remove('calc-hide'); });
+    if (!on) return;
+    const a = inp.selectionStart == null ? inp.value.length : inp.selectionStart;
+    calcBub.textContent = ''; calcBub.append(inp.value.slice(0, a), h('span', { class: 'car' }), inp.value.slice(a)); calcBub.scrollLeft = calcBub.scrollWidth;
+    let n = calcEval(v); if (!Number.isFinite(n)) n = calcEval(v.replace(/[-−+×÷*/(\s]+$/, ''));   // calcul pas fini : résultat de ce qui est complet
+    calcLive.textContent = Number.isFinite(n) ? fmtIn(n) : '';
+    const r = inp.getBoundingClientRect(); const cs = getComputedStyle(inp);
+    const fs0 = inp.style.fontSize; inp.style.fontSize = ''; const fsz = getComputedStyle(inp).fontSize; inp.style.fontSize = fs0;   // taille sans le rétrécissement du calcul
+    Object.assign(calcLive.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', font: cs.font, fontSize: fsz,
+      justifyContent: /left|start/.test(cs.textAlign) ? 'flex-start' : /right|end/.test(cs.textAlign) ? 'flex-end' : 'center', paddingLeft: cs.paddingLeft, paddingRight: cs.paddingRight, color: cs.color });
+    inp.classList.add('calc-hide');
+  }
+  function hideCalc() { if (calcBar) { calcBar.hidden = true; paintLive(); } calcTarget = null; }
   function ensureCalcBar() {
     if (calcBar) return calcBar;
     calcBar = h('div', { class: 'calcbar', hidden: true, role: 'toolbar', 'aria-label': T('Calcul du poids') },
       ['+', '−', T('×'), T('÷')].map((k) => h('button', { type: 'button', class: 'ck', 'data-k': k, text: k })),
       h('button', { type: 'button', class: 'ck eq', 'data-k': '=', text: '=' }));
+    calcBub = h('div', { class: 'calcbub', hidden: true, 'aria-hidden': 'true' }); calcBar.append(calcBub);
+    calcLive = h('div', { class: 'calclive', hidden: true, 'aria-hidden': 'true' }); document.body.append(calcLive);
+    document.addEventListener('selectionchange', () => { if (calcTarget && document.activeElement === calcTarget) paintLive(); });
     const press = (b) => {
       const inp = calcTarget;
       if (!b || !inp) return;
@@ -923,6 +1004,7 @@
       const vv = window.visualViewport;
       const bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
       calcBar.style.top = Math.round(bottom - calcBar.offsetHeight) + 'px';
+      paintLive();
     };
     if (window.visualViewport) { visualViewport.addEventListener('resize', place); visualViewport.addEventListener('scroll', place); }
     window.addEventListener('scroll', place, { passive: true });
@@ -933,6 +1015,7 @@
   function calcInput(props, keep) {
     const inp = h('input', Object.assign({ class: 'field calc', type: 'text', inputmode: 'decimal', autocomplete: 'off', enterkeyhint: 'done' }, props));
     inp.addEventListener('focus', () => { const b = ensureCalcBar(); calcTarget = inp; b.hidden = false; b.place(); setTimeout(b.place, 250); setTimeout(b.place, 600); });
+    inp.addEventListener('input', () => { if (calcTarget === inp) setTimeout(paintLive, 0); });   // après le rétrécissement de la case
     inp.addEventListener('blur', () => {
       if (!keep) finishCalc(inp);
       setTimeout(() => { if (calcTarget === inp && document.activeElement !== inp) hideCalc(); }, 0);
@@ -2302,7 +2385,7 @@
     const plannedLine = h('p', { class: 'serie-plan' });
     const msg = h('p', { class: 'form-msg', role: 'alert' });
     // Les deux champs
-    const wIn = calcInput({ 'aria-label': T('Poids (kg)') }, true);
+    const wIn = calcInput({ 'aria-label': T('Poids (kg)') });   // 0.12.2 : en quittant la case, le calcul devient son résultat (il reste gardé avec la série)
     wIn.classList.add('big-in');
     // 0.10.0 : type de la série (case « Série ») et calcul tapé, gardés avec la série.
     const plTy = () => { const np = nextPlanned(); return np && SET_TYPES.includes(np.ty) ? np.ty : ''; };
@@ -2388,7 +2471,7 @@
       const t = wIn.value.trim(); const isC = OPS.test(t.replace(/^[-−+]/, ''));
       const n = isC ? calcEval(t) : NaN;
       if (isC) calcTxt = t; else if (calcTxt && calcEval(calcTxt) !== parseNum(t)) calcTxt = '';   // « = » garde le calcul
-      wPrev.textContent = Number.isFinite(n) ? '= ' + fmtNum(n) + ' kg' : '';
+      wPrev.textContent = '';   // 0.12.2 : plus de résultat jaune dessous : il est dans la case (en direct, puis définitif)
       fit(); msg.textContent = '';
     });
     wIn.addEventListener('blur', () => setTimeout(() => { fit(); wIn.scrollLeft = wIn.scrollWidth; }, 0));
@@ -2575,7 +2658,7 @@
     entry.append(
       kind === 'hold' ? h('div', { class: 'bigboxes one' }, box(kick(T('Durée')), mIn, h('span', { class: 'unit', text: 's' })))
         : kind ? h('div', { class: 'bigboxes' }, box(kick(T('Minutes')), mIn, h('span', { class: 'unit', text: 'min' })), box(kick(T('Secondes')), sIn, h('span', { class: 'unit', text: 's' })))
-        : h('div', { class: 'bigboxes three' }, tyBox, box(wLab, wIn, wUnit, wPrev), box(kick(T('Répétitions')), rIn, h('span', { class: 'unit', text: T('reps') }))),
+        : h('div', { class: 'bigboxes three' }, tyBox, box(wLab, wIn, wUnit, wPrev), box(kick(T('Reps')), rIn, null)),   // 0.12.2 : encadré étroit, le poids prend la place
       ...(KF.length ? [h('div', { class: 'kgrid' }, ...KF.map((k) => (k === 'pool' ? poolSeg : h('label', { class: 'kf' }, kick(CFIELD[k].label), kIns[k]))))] : []),
       calcd,
       h('div', { class: 'mini-chips' }, bwBtn, dtChip),
@@ -2599,8 +2682,9 @@
       v.bw = bw;
       v.w = bw ? (rv.neg ? -1 : 1) * (parseNum(rv.w) || 0) : parseNum(rv.w);
       v.r = parseNum(rv.r);
+      st.ty = SET_TYPES.includes(src.ty) ? src.ty : '';   // 0.12.1 : le type de série est recopié aussi
       fill(); paint();
-      if (!bw && src.calc && calcEval(src.calc) === v.w) { wIn.value = src.calc; wIn.dispatchEvent(new Event('input')); }
+      if (!bw && src.calc && calcEval(src.calc) === v.w) { wIn.value = src.calc; wIn.dispatchEvent(new Event('input')); finishCalc(wIn); }
       card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash');
     };
     // 0.8.7 : recopier une série enregistrée dans les cases (rien n'est enregistré) ; série annulée ou supprimée : rien.
@@ -2726,11 +2810,13 @@
             const n = lift && !e.ty ? ++nN : nN + 1;
             const sub = [e.calc, e.ty ? TY_INFO[e.ty][0] + (e.ty === 'e' ? T(' · hors volume') : '') : '', fin(e.rest) ? T('repos {0}', mmss(e.rest)) : ''].filter(Boolean).join(' · ');
             const rc = e === recE && isRecord(e);
-            return swipeable(h('div', { class: 'ser' + (e.ty === 'e' ? ' e' : '') + (lift ? '' : ' one') },
+            return swipeable(h('div', { class: 'ser' + (e.ty === 'e' ? ' e' : '') + (lift ? '' : ' one') + (serie ? ' cpy' : '') },
               lift ? h('button', { type: 'button', class: 'ty' + (e.ty ? ' l' : ''), 'aria-label': T('Type de la série : {0}. Changer', TY_INFO[e.ty || ''][0]), text: e.ty ? TY_LET[e.ty] : String(n),
                 onclick: () => pickSetType(e.ty || '', n, (t) => { if (t) e.ty = t; else delete e.ty; saveUser(); refresh(); }) }) : null,
               h('button', { type: 'button', class: 'mod', 'aria-label': T('Modifier la série ') + entryText(e) + (rc ? ', ' + T('Record') : ''), onclick: () => editEntry(e, refresh) },
-                h('span', { class: 't' }, h('b', { text: entryText(e) }), sub ? h('small', { text: sub }) : null), rc ? recBadge() : null, icon('edit'))),
+                h('span', { class: 't' }, h('b', { text: entryText(e) }), sub ? h('small', { text: sub }) : null), rc ? recBadge() : null, icon('edit')),
+              // 0.12.1 : copier la série dans la carte « Nouvelle série » (rien n'est enregistré).
+              serie ? h('button', { type: 'button', class: 'cp', 'aria-label': T('Copier dans la série en cours'), onclick: () => { if (serie.copy(e)) requestAnimationFrame(() => window.scrollTo({ top: Math.max(0, serie.getBoundingClientRect().top + window.scrollY - 90), behavior: reduceMotion() ? 'auto' : 'smooth' })); } }, icon('copy')) : null),
             () => deleteEntry(e, refresh), T('Supprimer la série'));
           }))));
       }
@@ -3558,8 +3644,10 @@
           if (sub !== 'all' && !subs.some((x) => x.id === sub)) sub = 'all';
           body.append(h('div', { class: 'chips scroll', role: 'group', 'aria-label': T('Groupe musculaire') },
             [['all', T('Tout')]].concat(subs.map((x) => [x.id, x.label])).map(([id, label]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(sub === id),
-              onclick: () => { sub = id; fine = 'all'; render(); } }, label))));
+              onclick: () => { sub = id; fine = 'all'; keepChips(1); } }, label))));
         }
+        // 0.12.1 : la rangée de pastilles reste où elle était après un toucher (n premières rangées).
+        const keepChips = (n) => { const s = [...body.querySelectorAll('.chips.scroll')].map((x) => x.scrollLeft); render(); body.querySelectorAll('.chips.scroll').forEach((x, i) => { if (i < n) x.scrollLeft = s[i] || 0; }); };
         let list = subs.length ? (sub === 'all' ? subs.flatMap((x) => leafList(x.id)) : leafList(sub)) : leafList(t.id);
         // 0.12.0 : muscles précis (exercices 3D) de cette catégorie : on peut en choisir un.
         const leaves = new Set(subs.length ? (sub === 'all' ? subs.map((x) => x.id) : [sub]) : [t.id]);
@@ -3570,7 +3658,7 @@
         if (fines.length) {
           body.append(h('div', { class: 'chips scroll', role: 'group', 'aria-label': T('Muscle précis') },
             [['all', T('Tous les muscles')]].concat(fines.map((m) => [m, frMuscle(m)])).map(([id, label]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(fine === id),
-              onclick: () => { fine = id; render(); } }, label))));
+              onclick: () => { fine = id; keepChips(2); } }, label))));
         }
         if (fine !== 'all') {   // principal d'abord, puis secondaire
           const has = (ex, k) => (ex[k] || []).includes(fine);
@@ -6254,7 +6342,16 @@
     wrap.append(h('section', { class: 'sec' }, h('h2', { text: T('Sauvegarde') }),
       h('p', { class: 'hint', text: T('Mets tes données en sécurité : un fichier avec toutes tes séries et tes séances, à garder dans ton dossier.') }),
       h('button', { type: 'button', class: 'btn acc wide', onclick: async () => { if (await exportData()) lastTxt.textContent = T('Dernière sauvegarde : {0}', whenText(Date.now())); } }, icon('export'), T('Sauvegarder mes données')),
-      h('button', { type: 'button', class: 'btn ghost wide', onclick: () => fileIn.click() }, icon('import'), T('Récupérer une sauvegarde')), fileIn, lastTxt));
+      // 0.12.1 : récupérer depuis un fichier ou depuis Google Drive (sélecteur Fichiers de l'iPhone, le script ne change pas).
+      h('button', { type: 'button', class: 'btn ghost wide', onclick: () => actionSheet(T('Récupérer une sauvegarde'), [
+        { icon: 'import', label: T('Depuis un fichier'), run: () => fileIn.click() },
+        { icon: 'import', label: T('Depuis Google Drive'), run: () => bottomSheet((box, close) => {
+          box.append(h('h2', { class: 'bs-title', text: T('Récupérer depuis Google Drive') }),
+            h('ol', { class: 'steps' }, [T('Touche « Choisir le fichier ».'), T('Dans Fichiers, touche Parcourir puis Google Drive (l’app Google Drive doit être installée et activée dans Fichiers).'),
+              T('Choisis worklog-sauvegarde.json.')].map((t) => h('li', { text: t }))),
+            h('button', { type: 'button', class: 'btn acc wide', onclick: () => { close(); fileIn.click(); } }, icon('import'), T('Choisir le fichier')),
+            h('button', { type: 'button', class: 'btn ghost wide', text: T('Fermer'), onclick: () => close() }));
+        }) }]) }, icon('import'), T('Récupérer une sauvegarde')), fileIn, lastTxt));
 
     // Langue de l'application (les noms d'exercices suivent la langue).
     const setLang = (l) => {

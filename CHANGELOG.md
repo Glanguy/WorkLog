@@ -1,5 +1,20 @@
 # WorkLog : historique des versions
 
+## 0.12.2
+**Saisie d’une série plus claire**
+- Nouvelle série : l’encadré du poids est maintenant le plus grand. L’encadré des répétitions a la même taille que celui du numéro de série. Un poids à trois chiffres se lit en entier.
+- Calcul du poids : le résultat s’affiche directement dans la case, en grand. Le petit texte jaune en dessous est supprimé. En quittant la case, le calcul devient son résultat ; il reste gardé avec la série.
+- Dernière séance : après avoir copié une série, la page remonte jusqu’à la série en cours, qui clignote.
+
+## 0.12.1
+**Animations 3D réparées, calcul plus lisible et muscles précis partout**
+- Les animations 3D s’affichent de nouveau. Depuis la 0.12.0, une erreur dans le dessin du mannequin les empêchait toutes d’apparaître.
+- Calcul du poids : dès que tu tapes +, −, × ou ÷, une bulle au-dessus des touches montre tout ton calcul. La case affiche le résultat en direct. Il devient définitif quand tu appuies sur =.
+- Fiche d’un exercice, Dernière séance : un bouton à droite de chaque série la recopie dans la série en cours (poids, répétitions, calcul et type de série). Rien n’est enregistré avant « Valider la série ».
+- Bibliothèque : quand tu touches un muscle dans la rangée des filtres, la rangée reste où elle était. Tu vois toujours le muscle choisi.
+- Bibliothèque : environ 840 exercices sont maintenant rangés dans les muscles précis (deltoïde moyen, faisceau claviculaire, soléaire…). Ils sont classés par familles de mouvements, d’après les exercices en 3D déjà vérifiés et deux livres de référence. En cas de doute, l’exercice reste sur le muscle entier.
+- Réglages : « Récupérer une sauvegarde » propose maintenant « Depuis Google Drive ». Fichiers s’ouvre, et tu choisis la sauvegarde dans Google Drive.
+
 ## 0.12.0
 **Muscles précis et nouveau petit matériel**
 - Fiche d’un exercice en 3D : les muscles sont maintenant précis, par exemple « Deltoïde moyen » ou « Grand pectoral, faisceau claviculaire » au lieu de « Épaules ». Chaque étiquette garde la couleur de son grand groupe.

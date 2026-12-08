@@ -726,7 +726,7 @@
     + 'vec3 op=p+2.0*cross(r.xyz,cross(r.xyz,p)+r.w*p)+2.0*(r.w*d.xyz-d.w*r.xyz+cross(r.xyz,d.xyz));'
     + 'vec3 on=nr+2.0*cross(r.xyz,cross(r.xyz,nr)+r.w*nr);'
     + 'vec3 n=normalize(on);op+=n*uOut;if(uOut>0.0){op+=normalize(op-uCam)*uOut*4.0;}'
-    + 'vN=n;vW=op;vU=aU;vec4 zc=uZc[int(aZ.x*255.0+0.5)];vec4 zp=uZc[int(aZ.z*255.0+0.5)];float s1=zc.a*aZ.y,s2=zp.a*aZ.w;vZ=s2>s1?vec4(zp.rgb,1.0)*(step(0.01,zp.a)*aZ.w):vec4(zc.rgb,1.0)*(step(0.01,zc.a)*aZ.y);gl_Position=uVP*vec4(op,1.0);}';
+    + 'vN=n;vW=op;vU=aU;vec4 zc=uZc[int(aZ.x*255.0+0.5)];vec4 zp=uZc[int(aZ.z*255.0+0.5)];float z1=zc.a*aZ.y,z2=zp.a*aZ.w;vZ=z2>z1?vec4(zp.rgb,1.0)*(step(0.01,zp.a)*aZ.w):vec4(zc.rgb,1.0)*(step(0.01,zc.a)*aZ.y);gl_Position=uVP*vec4(op,1.0);}';
   const FS_BODY = 'precision mediump float;varying vec3 vN;varying vec3 vW;varying vec2 vU;varying vec4 vZ;varying float vH;'
     + 'uniform sampler2D uTex;uniform vec4 uTint;uniform vec3 uL;uniform mediump vec3 uCam;uniform float uMode;uniform vec4 uFlat;'
     + 'void main(){if(uMode>2.5){if(uMode>3.5&&vH<0.5)discard;gl_FragColor=vec4(step(0.5,vH),0.0,0.0,1.0);return;}if(uMode>1.5){float m=max(step(0.01,uTint.a),step(0.3,vZ.a));gl_FragColor=vec4(m,0.0,0.0,1.0);return;}if(uMode>0.5){gl_FragColor=uFlat;return;}'

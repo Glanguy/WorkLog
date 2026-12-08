@@ -1782,7 +1782,8 @@ body.kb-open #app { padding-bottom: 60vh; }
 @media (prefers-reduced-motion: reduce) { #toast .t.flash { animation: none; box-shadow: 0 0 0 2px var(--acc); } }
 /* 0.10.0 (maquette v2, panneau 1) : case « Série » à gauche du poids ; libellés à la même hauteur, chiffres sur la même ligne de base */
 .bigboxes.three, .qs-wrap.three { grid-template-columns: 76px 1fr 1fr; gap: 10px; }
-.bigboxes.three { grid-template-columns: 72px 1fr 1.25fr; }   /* 0.11.0 : « Répétitions » tient sur une ligne */
+.bigboxes.three { grid-template-columns: 76px 1fr 76px; }   /* 0.12.2 : le poids, le plus important, prend la place ; reps aussi étroit que la série */
+.bigboxes.three > .bigbox:last-child .big-in { font-size: 32px; text-align: center; }
 .bigbox.tybox { cursor: pointer; font: inherit; color: var(--ink); text-align: left; padding-right: 8px; }
 .tybox .ty-row { display: flex; align-items: center; height: 48px; }
 .tybox .ty-v { font: 900 40px/1 var(--font); letter-spacing: -.035em; }
@@ -1822,6 +1823,10 @@ body.kb-open #app { padding-bottom: 60vh; }
 .sers > .swipe { border-radius: 22px; }
 .ser { display: grid; grid-template-columns: 64px 1fr; min-height: 68px; border-radius: 22px; background: var(--card2); border: 1px solid var(--line); overflow: hidden; }
 .ser.one { grid-template-columns: 1fr; }
+.ser.cpy { grid-template-columns: 64px 1fr 52px; }
+.ser.one.cpy { grid-template-columns: 1fr 52px; }
+.ser .cp { display: grid; place-items: center; border: 0; border-left: 1px solid var(--line); background: rgba(255, 255, 255, .04); color: var(--lav); }
+.ser .cp .ic { width: 20px; height: 20px; }
 .ser .ty { display: grid; place-items: center; border: 0; border-right: 1px solid var(--line); background: rgba(255, 255, 255, .04); color: var(--ink); font: 800 22px/1 var(--font); }
 .ser .ty.l { color: var(--lav); }
 .ser .mod { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; padding: 8px 12px 8px 14px; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; }
@@ -1939,3 +1944,11 @@ pre.code { margin: 0 0 10px; padding: 12px 14px; border-radius: 16px; background
 .calcd .cv { display: grid; gap: 2px; padding: 10px 14px 12px; border-radius: 20px; background: var(--card); border: 1px solid var(--line); min-width: 0; }
 .calcd .cv b { font: 800 24px/1.1 var(--font); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .seg.pool { margin-bottom: 0; }
+
+/* 0.12.1 : bulle du calcul au-dessus de la barre et résultat en direct dans la case (comme Tricount). */
+.calcbub { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); max-width: calc(100vw - 24px); padding: 8px 14px; border-radius: 16px;
+  background: var(--card2); border: 1px solid var(--line); color: var(--ink); font: 700 22px/1.2 var(--font); white-space: nowrap; overflow: hidden; pointer-events: none; }
+.calcbub[hidden], .calclive[hidden] { display: none; }
+.calcbub .car { display: inline-block; width: 2px; height: 1.1em; margin: 0 1px; vertical-align: -.15em; background: var(--lav); }
+.calclive { position: fixed; z-index: 60; display: flex; align-items: center; justify-content: center; pointer-events: none; white-space: nowrap; overflow: hidden; }
+.field.calc.calc-hide { color: transparent; caret-color: transparent; }
