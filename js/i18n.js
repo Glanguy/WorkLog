@@ -1226,6 +1226,8 @@ window.WL_EN = {
  "Anatomie": "Anatomy",
  "Rôle": "Role",
  "Il sert à": "What it does",
+ "Portions de ce muscle pas encore vérifiées pour cet exercice.": "Muscle parts not yet checked for this exercise.",
+ "{0} : les études ne départagent pas ses portions dans cet exercice.": "{0}: studies do not tell its parts apart in this exercise.",
  "La 3D n’est pas disponible sur cet appareil. La liste des muscles reste utilisable.": "3D is not available on this device. The muscle list still works.",
  "Aucun exercice de la bibliothèque ne le travaille en principal.": "No exercise in the library works it as a main muscle.",
  "Le travaillent aussi": "Also works it",

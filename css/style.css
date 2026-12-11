@@ -1847,6 +1847,7 @@ body.kb-open #app { padding-bottom: 60vh; }
 .saved-line .copyline .go { margin-left: auto; }
 /* Fiche : muscles sous le nom, dans la couleur de leur catégorie */
 .ex-id .mchips { margin-top: 6px; }
+.mnote { flex-basis: 100%; margin: 2px 0 0; color: var(--muted); font-size: 13px; }
 .mchip:not(.main):not(.more) { border-color: var(--c, var(--lav-mid)); color: var(--c, var(--muted)); }
 /* Avis sur l'exercice, tout en bas */
 .card.avis { display: grid; gap: 12px; }

@@ -1,5 +1,16 @@
 # WorkLog : historique des versions
 
+## 0.16.0
+**Muscles plus précis**
+- Chaque exercice ne met en principal que les parties du muscle qu’il travaille vraiment, d’après des études de l’activité et de la prise de muscle.
+- Squat, presse et fentes : les vastes du quadriceps. Le droit fémoral reste surtout au leg extension.
+- Leg curl allongé et nordic : surtout le semi-tendineux. Leg curl assis et soulevés de terre : les deux ischio-jambiers.
+- Curl concentré et curl pupitre : chef court du biceps. Extension du triceps bras au-dessus de la tête : chef long.
+- Développé couché, pompes et écartés : le milieu du pectoral. Mollets debout : les gastrocnémiens.
+- Curls debout et assis : surtout le chef long du biceps. Développés, dips et pompes : chefs médial et latéral du triceps.
+- Rowing menton et tirages d’haltérophilie : le deltoïde moyen. Jeté et développé au-dessus de la tête : le deltoïde antérieur.
+- Les quelques exercices pas encore vérifiés le disent sous leurs muscles, sur leur fiche.
+
 ## 0.15.2
 **Correction**
 - Écran Anatomie : le mot « null » n’apparaît plus sous la description d’un muscle qui n’a pas de parties (le psoas par exemple).
