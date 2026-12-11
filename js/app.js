@@ -14,7 +14,7 @@
   const BACKUP_KEY = 'worklog.backup.v1';
   const ARCHIVE_KEY = 'worklog.archive.v1';
   const DATA_V = 2;
-  const APP_VERSION = '0.14.1';
+  const APP_VERSION = '0.15.1';
   const SYNC_KEY = 'worklog.sync.v1';   // connexion au NAS : jeton et suivi, gardés sur ce téléphone uniquement
   const LANG_KEY = 'worklog.lang';
   const NS = 'http://www.w3.org/2000/svg';
@@ -227,6 +227,10 @@
     calf: ['calves', T('Mollets'), 'calves'], gastroMed: ['medial gastrocnemius', T('Gastrocnémien médial'), 'calves'], gastroLat: ['lateral gastrocnemius', T('Gastrocnémien latéral'), 'calves'], soleus: ['soleus', T('Soléaire'), 'calves'],
     tib: ['tibialis', T('Tibial antérieur'), 'tibialis'],
   };
+  // Muscle entier -> ses portions. 0.15.0 : la fiche ne montre que des portions ; un muscle entier cité par la source (« le quadriceps ») = toutes ses portions au même niveau.
+  const PORT = { delt: ['deltA', 'deltM', 'deltP'], cuff: ['supra', 'infra'], pec: ['pecClav', 'pecStern', 'pecAbd'], trap: ['trapSup', 'trapMoy', 'trapInf'],
+    biceps: ['bicLong', 'bicCourt'], triceps: ['triLong', 'triLat', 'triMed'], forearm: ['brachio', 'flex', 'ext'], abd: ['moyFess', 'tfl'],
+    add: ['grandAdd', 'longAdd', 'gracile', 'pectine'], quad: ['droitFem', 'vasteLat', 'vasteMed'], ham: ['bicFem', 'semi'], calf: ['gastroMed', 'gastroLat', 'soleus'] };
   const PREC_PARENT = {};   // nom anglais précis -> muscle du catalogue
   for (const [en, fr, par] of Object.values(PREC)) { if (!MUSCLES[en]) MUSCLES[en] = fr; PREC_PARENT[en] = par; }
   /* Muscles précis d'un exercice 3D, depuis ses couleurs sur le mannequin : { p: principaux, s: secondaires } (noms anglais), ou null. */
@@ -234,7 +238,7 @@
   function precFrom(mus) {
     if (!mus) return null;
     const p = [], s = [];
-    for (const [k, lvl] of Object.entries(mus)) { const d = PREC[/^(.*?)(L|R)?$/.exec(k)[1]]; if (!d) continue; const l = lvl === 1 ? p : s; if (!l.includes(d[0])) l.push(d[0]); }
+    for (const [k, lvl] of Object.entries(mus)) { const b = /^(.*?)(L|R)?$/.exec(k)[1]; for (const x of PORT[b] || [b]) { const d = PREC[x]; if (!d) continue; const l = lvl === 1 ? p : s; if (!l.includes(d[0])) l.push(d[0]); } }
     return p.length || s.length ? { p, s: s.filter((m) => !p.includes(m)) } : null;
   }
   /* 0.12.1 : muscles précis du catalogue par familles de mouvements, en attendant la 3D de chaque exercice.
@@ -270,11 +274,12 @@
   [/leg extension/, 'e0585', ['quadriceps']],
   [/hack squat|leg press/, 'e0743', ['quadriceps', 'glutes']],
   [/lunge|split squat|one leg squat|single leg squat|pistol/, 'e0068', ['quadriceps', 'glutes']],
-  [/^(?!.*row).*squat/, 'e0043', ['quadriceps', 'glutes']],
+  [/^(?!.*\brow).*squat/, 'e0043', ['quadriceps', 'glutes']],
   [/seated calf|calf.*seated/, 'soleus:1', ['calves']],                                    // Dp151
   [/donkey calf/, 'gastroMed:1 gastroLat:1 soleus:2', ['calves']],                         // Dp150
   [/calf raise|calves raise|calf press|heel raise/, 'gastroMed:1 gastroLat:1 soleus:1', ['calves']],   // Dp148
   [/hip adduction|adductor|adduction/, 'e0598', ['adductors']],
+  [/seated hip abduction/, 'moyFess:1 pir:2 tfl:2', ['abductors']],                                                      // Kendall p430 (piriforme : abduction hanche fléchie), p425 (TFL abducteur)
   [/hip abduction|abductor|abduction/, 'moyFess:1', ['abductors', 'glutes']],               // Dp163, Dp165
   [/(reverse?|palms? down).*wrist curl|wrist extension/, 'ext:1', ['forearms']],                            // Dp15
   [/wrist curl/, 'e0247', ['forearms']],
@@ -288,11 +293,142 @@
   [/(overhead|french|seated).*(triceps|tricep)? ?(extension|press)/, 'e1749', ['triceps']],
   [/close.?grip.*(press|bench)/, 'e1731', ['triceps']],
   [/dip/, 'e0814', ['triceps']],
+  // 0.15.0 : familles du reste du catalogue. D = Delavier (page PDF), N = NSCA 5e éd. ch. 15 « Major muscles involved » (page PDF), Ne = Neumann (action articulaire).
+  // « proche » = exercice le plus proche dans les livres (même mouvement, même plan). Muscle entier = toutes ses portions (PORT).
+  [/pull-?over/, 'pec:1 triLong:1 grandRond:1 lat:1 serr:2 rhomb:2', ['chest', 'lats']],                               // D82, D83
+  [/straight arm|incline pushdown|standing pulldown/, 'e0238', ['lats', 'biceps']],
+  [/muscle.?up/, 'lat:1 grandRond:1 triceps:1 pecAbd:2 deltA:2 biceps:2 brach:2', ['lats']],                            // proche D85 + D73
+  [/pull.?up|chin|rope climb/, 'e0652', ['lats', 'middle back', 'biceps']],
+  [/high pulley row|shotgun row/, 'e0861', ['lats']],
+  [/slam|overhead throw|scoop throw/, 'lat:1 abs:1 grandRond:2 triLong:2 obl:2', ['lats', 'abdominals', 'shoulders']],  // proche D95 + D171
+  [/(chest|wide).*dip|korean dip|straight bar dip|dip.*(chest|cage)/, 'pecAbd:1 pecStern:1 triceps:1 deltA:2', ['chest', 'triceps']],   // D73 + D71
+  [/push.?up plus|scapula push|shoulder raise/, 'serr:1', ['triceps', 'serratus']],                                    // Ne protraction (dentelé), D22
+  [/(close|diamond|narrow|triceps position).*push.?up|push.?up.*(close|narrow|lower arms)/, 'triceps:1 pecStern:2 deltA:2', ['triceps', 'chest', 'forearms']],   // D75, D68
+  [/push.? ?up|pike.?to.?cobra/, 'e3216', ['chest', 'triceps', 'glutes', 'shoulders', 'obliques']],
+  [/svend|chest squeeze|isometric wipers/, 'pec:1 deltA:2', ['chest']],                                                  // proche D72 (fin de rapprochement)
+  [/cross.?over|iron cross|breeding|around the world|hyght/, 'e0188', ['chest', 'shoulders']],
+  [/neck press/, 'pecClav:1 deltA:2 triceps:2', ['chest']],                                                              // proche D61
+  [/close.?grip|jm (bench )?press|^jm press|tate press|board press|pin press|lying elbow press/, 'e1731', ['triceps']],
+  [/kickback|kickbacks/, 'triceps:1', ['triceps']],                                                                      // N1060 (triceps brachii)
+  [/extension|triceps press|tricep press|skull/, 'triceps:1', ['triceps']],                                              // D24 (les trois chefs), N1060
+  [/incline.*(reverse.?grip|hammer)|reverse.?grip.*incline/, 'e0047', ['triceps', 'chest']],
+  [/(bench|floor|hammer|neutral|palms in|chest|one arm|twisting|reverse.?grip|kettlebell).*press|press.*(ball|floor)|chest (pass|push|throw)|heavy bag|bench press|reverse band bench/, 'e0289', ['triceps', 'chest']],
+  [/handstand|bradford|rocky|behind neck/, 'deltM:1 deltP:1 deltA:2 trap:2 triceps:2 serr:2 rhomb:2 cuff:2', ['triceps', 'shoulders']],   // D32
+  [/ski ?erg/, 'wl25', ['triceps']],
+  // Haltérophilie et kettlebell balistique : N1063-1084 (fessiers, ischios, quadriceps, mollets, deltoïdes, trapèzes).
+  [/clean|snatch|jerk|thruster|high pull|clean pull|log lift|circus bell|rack delivery|power partials/, 'glute:1 ham:1 quad:1 calf:1 delt:1 trap:1', ['quadriceps', 'hamstrings', 'shoulders', 'glutes', 'biceps']],
+  // Soulevés de terre : N1039 (fessiers, ischios, quadriceps) + D103 (sacro-lombaires, trapèzes fortement).
+  [/sumo/, 'glute:1 quad:1 add:1 ham:1 low:2 trapSup:2', ['quadriceps', 'hamstrings', 'glutes']],                       // D102, D128
+  [/good morning/, 'ham:1 glute:1 low:1', ['hamstrings', 'glutes']],                                                    // D143
+  [/straight.?leg deadlift|stiff.?leg|single.?leg deadlift|one.?legged deadlift|single leg deadlift/, 'glute:1 ham:1 low:1', ['hamstrings', 'glutes', 'lower back']],   // N1041, D101
+  [/deadlift|rack pull|atlas stone|keg load|sandbag load|conan|tire flip/, 'glute:1 ham:1 quad:1 low:1 trapSup:2 trapMoy:2 flex:2', ['quadriceps', 'lower back', 'glutes', 'hamstrings']],
+  [/step.?up/, 'quad:1 glute:1 ham:1', ['quadriceps', 'glutes']],                                                       // N1034
+  [/glute.?ham|hamstring slide|platform slide|hamstring curl|femoral|leg slide|prone (manual )?hamstring|assisted prone hamstring/, 'ham:1 glute:2 gastroMed:2 gastroLat:2', ['hamstrings', 'glutes']],   // D139, D161
+  [/swing/, 'glute:1 ham:1 low:2 quad:2', ['hamstrings', 'glutes']],                                                    // proche D158 + D143
+  [/pull.?through|hip extension|kickback|reverse hyper|hyperextension|swimmer|leg lift|back extension|lower back curl|prone leg raise|arm ups/, 'glute:1 ham:2 low:2', ['glutes', 'lower back']],   // D158, D160, D111
+  [/bridge|butt lift|hip raise|pelvic tilt into/, 'e0058', ['glutes']],
+  [/hip internal rotation/, 'tfl:1 moyFess:1', ['glutes']],                                                              // Ne hanche (Table 12.3), D163
+  [/monster walk/, 'moyFess:1 tfl:2 glute:2', ['abductors']],                                                           // D163, D165
+  // Sauts, bonds, sprints, traîneau : triple extension, proche N1063 (membre inférieur).
+  [/jump|hop|bound|skip|sprint|leap|butt kick|push.?off|quick feet|shuffle|carioca|drill|stance|start technique|claw|kick out|power stairs|skating|sled|prowler|drag|stride/, 'glute:1 quad:1 ham:1 calf:1', ['quadriceps', 'hamstrings', 'adductors', 'calves']],
+  [/bicycl|recumbent bike|stairmaster|step mill|trail running|running/, 'quad:1 glute:1 ham:2 calf:2', ['quadriceps']],   // proche N1008 (presse)
+  [/hip flexion|hanging (straight )?leg raise/, 'psoas:1 droitFem:1 tfl:2 abs:2', ['quadriceps', 'hip flexors']],       // D179
+  [/march sit/, 'wl27', ['quadriceps']],
+  [/45.*leg.*press/, 'quad:1 glute:2 add:2', ['quadriceps']],                                                            // D135 (pieds écartés)
+  [/farmer|yoke|carry/, 'flex:1 trapSup:1 abs:2 obl:2 glute:2', ['quadriceps', 'forearms', 'shoulders']],              // proche D115 + N1138
+  // Abdominaux et obliques.
+  [/side bend|side bent|side crunch|side jackknife|side bridge|side plank|side hip|side.?to.?side/, 'obl:1 abs:2 low:2', ['abdominals', 'obliques', 'triceps']],   // D184, D185
+  [/twist|russian|wood ?chop|windmill|judo flip|landmine 180|pallof|standing lift|spell caster|figure 8|oblique|cross body|bicycle|elbow.?to.?knee|heel touch|alternating v-up|kayak|sledge|rotation|leg kick|bent press/, 'obl:1 abs:2', ['abdominals', 'obliques']],   // D183, D186
+  [/leg raise|knee raise|hip raise|leg.?hip raise|pull.?in|tuck|reverse crunch|jack ?knife|v-up|v-sit|l-sit|pike|bottoms.?up|leg pull|flutter|scissor|arm slingers|knee\/hip|groin crunch|captains chair|hip flexors?/, 'psoas:1 abs:1 obl:2 tfl:2 droitFem:2', ['abdominals', 'obliques']],   // D179, D181
+  [/plank|roll.?out|roller|fallout|wheel|body saw|dead bug|spider crawl|inchworm|mountain climber|shoulder tap|butt.?ups|bear crawl/, 'abs:1 obl:1 low:1', ['abdominals', 'obliques', 'lats', 'chest']],   // N1138
+  [/sit.?up|sit up|otis|janda|cocoon/, 'abs:1 psoas:2 obl:2', ['abdominals']],                                           // D172
+  [/crunch|curl.?up|toe touch|gorilla|pelvic tilt/, 'abs:1 obl:2', ['abdominals', 'obliques']],                          // D171, D173
+  // Épaules.
+  [/y.?raise|scaption|t.?raise/, 'trapInf:1 deltM:1 deltA:2 trapMoy:2 serr:2 supra:2', ['shoulders', 'middle back']],    // D50 (trapèze inférieur en fin de mouvement), Ne épaule (rotateurs vers le haut) ; à confirmer (Kendall)
+  [/external.*rotation/, 'infra:1 deltP:2', ['shoulders', 'middle back']],                                                // D49
+  [/cuban|w-press/, 'infra:1 deltP:1 trapMoy:2 deltM:2 triceps:2', ['shoulders']],                                       // proche D49 + D55
+  [/pull apart|back fly|reverse.*fly|deltoid rear|bent over.*lateral|lateral bent.?over|crucifix/, 'e0380', ['shoulders', 'chest']],
+  [/row to neck/, 'deltA:1 deltM:1 deltP:1 trap:1 biceps:2', ['shoulders']],                                              // D55
+  [/lateral|side lying one hand raise|deltoid raise/, 'e0178', ['shoulders']],
+  [/raise/, 'e0162', ['shoulders']],
+  [/(dumbbell|kettlebell).*press|press.*(dumbbell|kettlebell)/, 'e0405', ['shoulders']],
+  [/press|jammer/, 'e0091', ['shoulders']],
+  // Dos.
+  [/middle back shrug/, 'trapMoy:1 rhomb:1 trapInf:2', ['middle back']],                                                // D116
+  [/scapula dip|scapular pull/, 'trapInf:1 pecAbd:2 lat:2', ['traps']],                                                  // Ne épaule (abaissement de la scapula) ; à confirmer (Kendall)
+  [/incline bench pull|lying row/, 'e0292', ['middle back']],
+  [/bodyweight.*row|suspended row|towel row|mid row/, 'e0499', ['middle back']],
+  [/squat row/, 'glute:1 quad:1 lat:2 trapMoy:2 rhomb:2 biceps:2', ['glutes']],                                         // N1012 + D97
+  [/row/, 'e0064', ['middle back', 'traps', 'glutes']],
+  // Bras.
+  [/zottman/, 'biceps:1 brach:1 brachio:1 ext:2', ['biceps']],                                                           // D11 + D17
+  [/reverse|plate curl/, 'brachio:1 brach:1 ext:1 biceps:2', ['biceps']],                                                // D17
+  [/wrist curl/, 'e0247', ['biceps']],
+  [/curl/, 'e0447', ['biceps']],
+  [/finger curl|gripper|squeeze|plate pinch/, 'flex:1', ['forearms']],                                                     // D16
+  [/pronation/, 'flex:1 brachio:2', ['forearms']],                                                                         // Ne coude (rond pronateur, groupe fléchisseur)
+  [/supination|rotate/, 'biceps:1 brachio:2', ['forearms']],                                                               // Ne coude (biceps supinateur)
+  [/wrist roll|wrist rotation/, 'flex:1 ext:1', ['forearms']],                                                             // D15, D16
+  // Jambes et cou.
+  [/calf|calves|toe raise/, 'gastroMed:1 gastroLat:1 soleus:1', ['calves']],                                              // D148
+  [/reverse calf/, 'tib:1', ['tibialis']],                                                                                 // D147, Ne cheville
+  [/neck/, 'neck:1 trapSup:2', ['neck']],                                                                                  // D119, D120
+  // Gymnastique (Low, Overcoming Gravity) et cas restants.
+  [/maltese/, 'deltA:1 pecStern:1 lat:2 serr:2 biceps:2 abs:2'],                                                           // Low p520 et tableau poussée, pectoraux et grands dorsaux (croix)
+  [/planche/, 'deltA:1 serr:1 pecClav:2 pecStern:2 triceps:2 biceps:2 abs:2'],                                             // Low p457 et tableau poussée, dentelé (protraction), biceps mains en arrière
+  [/front lever/, 'lat:1 abs:1 deltP:2 trapInf:2 biceps:2'],                                                               // Low p402 et tableau tirage, gainage ; scapula abaissée
+  [/back lever|skin the cat/, 'lat:1 biceps:1 pecStern:2 deltA:2 low:2'],                                                  // Low p390, p392 et tableau tirage, tendon du biceps sollicité
+  [/^flag/, 'lat:1 obl:1 deltA:2 deltM:2 triceps:2 abs:2'],                                                                // Low p543 (bras haut tire, bras bas pousse, tronc)
+  [/stalder press/, 'deltA:1 triceps:1 trap:2 abs:2'],                                                                      // Low tableau ATR (deltoïdes antérieurs, trapèzes, triceps, gainage)
+  [/internal rotation/, 'grandRond:1 lat:2 pec:2'],                                                                         // Kendall p322-323 (rotateurs médiaux : subscapulaire, grand rond, grand dorsal, grand pectoral)
+  [/pelvic tilt/, 'abs:1 glute:2'],                                                                                          // Kendall p215, p228 (bascule postérieure)
+  [/flutter kick/, 'psoas:1 droitFem:1 abs:2'],                                                                             // Kendall p422 (fléchisseurs de hanche), p210 (abdominaux pendant la descente des jambes)
+  [/sphinx|upward facing dog/, 'low:1 glute:2'],                                                                            // Kendall p180-181 (extenseurs du dos), Ne rachis
+  [/air bike/, 'obl:1 abs:2'],                                                                                              // D183 (crunch bicyclette)
+  [/rowing, stationary/, 'quad:1 glute:1 lat:1 ham:2 biceps:2 low:2 deltP:2'],                                             // proche squat N et rowing D, Ne
+  [/battling rope/, 'deltA:1 deltM:2 forearm:2 abs:2'],                                                                     // proche élévation frontale (e0162)
+  [/hook\. boxing|left hook/, 'deltA:1 obl:1 pecClav:2 triceps:2'],                                                        // proche développé incliné D61 et rotation du tronc D183
+  ];
+  /* 0.15.0 : étirements. Le muscle visé est celui qui s'allonge (niveau 1 = le plus allongé). SMR (rouleau) : le muscle nommé. */
+  const FAM_ST = [
+  [/quadriceps-smr|quads stretch|quad stretch|squad stretch|quadriceps|rectus femoris|half locust|leg extended/, 'quad:1 tfl:2 psoas:2'],   // D138
+  [/hip flexor|kneeling hip|stretch lunge|rear leg raises|looking at ceiling/, 'psoas:1 droitFem:1 tfl:2'],                // D138, Ne hanche (extension)
+  [/hamstring|90\/90|toe touch|straddle|runners|leg grab|world greatest|front leg raises|leg up/, 'ham:1 grandAdd:2 calf:2 glute:2'],   // D144
+  [/soleus|achilles/, 'soleus:1 gastroMed:2 gastroLat:2'],                                                               // D153, Ne cheville (genou fléchi)
+  [/tibialis|ankle circles/, 'tib:1'],                                                                                     // Ne cheville (flexion plantaire)
+  [/calf|calves/, 'gastroMed:1 gastroLat:1 soleus:1'],                                                                    // D153
+  [/adductor|groin|side leg raises|butterfly/, 'add:1'],                                                                 // D127
+  [/piriformis|ankle on the knee|knee across/, 'pir:1 glute:2'],                                                         // D168
+  [/iliotibial|it band|lying crossover/, 'tfl:1 glute:2'],                                                                     // D138 (TFL), Ne hanche
+  [/glute|knee to chest|hug knees|hip stretch|rocking frog|iron cross|single leg bridge/, 'glute:1 pir:2'],                       // D168
+  [/neck|chin to chest/, 'neck:1 trapSup:2'],                                                                             // D120
+  [/pec|chest|elbows back|shoulder flexor/, 'pec:1 deltA:2 biceps:2'],                                                   // D62
+  [/front deltoid/, 'deltA:1 pecClav:2'],                                                                                 // D62
+  [/rear deltoid/, 'deltP:1 infra:1 supra:2'],                                                                           // D58
+  [/biceps/, 'biceps:1 deltA:2 pecClav:2'],                                                                               // D62
+  [/brachialis/, 'brach:1'],
+  [/tricep/, 'triceps:1 grandRond:1 lat:1'],                                                                              // D30
+  [/side lat|lateral stretch|side lying floor/, 'lat:1 obl:1 grandRond:2'],                                               // D180
+  [/lat|one handed hang|back pec/, 'lat:1 grandRond:1 triLong:2'],                                                        // D88
+  [/forearm|wrist/, 'flex:1 ext:1'],                                                                                      // D18
+  [/rhomboid|middle back|upper back|spinal/, 'rhomb:1 trapMoy:1 deltP:2'],                                                // Ne épaule (protraction allonge les rétracteurs)
+  [/lower back|cat stretch|child|pyramid|spine|hug a ball|dancer|chair lower back|roller back|superman|crossover reverse lunge/, 'low:1 glute:2'],   // D113, D111
+  [/overhead stretch|stomach vacuum/, 'abs:1 obl:2'],                                                                     // D180
+  [/torso rotation/, 'obl:1 low:2'],                                                                                      // D183
+  [/scissor/, 'psoas:1 abs:1'],                                                                                           // D179
   ];
   function famOf(ex) {
-    if (!ex || ex.st) return null;
-    const n = String(ex.name).toLowerCase(); const f = FAM.find((x) => x[0].test(n) && x[2].includes(ex.p)); if (!f) return null;
+    if (!ex) return null;
+    const n = String(ex.name).toLowerCase(); const f = (ex.st ? FAM_ST : FAM).find((x) => x[0].test(n) && (!x[2] || x[2].includes(ex.p))); if (!f) return catOf(ex);
     return f[1].includes(':') ? precFrom(Object.fromEntries(f[1].split(' ').map((x) => { const [k, l] = x.split(':'); return [k, Number(l)]; }))) : precOf(f[1]);
+  }
+  // 0.15.0 : exercice sans famille (exercice perso, cas en attente de source) : muscle du catalogue en principal, secondaires du catalogue, en portions.
+  const CAT_KEY = { shoulders: 'delt', chest: 'pec', 'middle back': 'rhomb', glutes: 'glute', 'hip flexors': 'psoas', abductors: 'abd', traps: 'trap', forearms: 'forearm' };
+  function catOf(ex) {
+    const key = (m) => CAT_KEY[m] || Object.keys(PREC).find((k) => PREC[k][0] === m);
+    const mus = {}; for (const m of ex.s || []) { const k = key(m); if (k) mus[k] = 2; }
+    const k = key(ex.p); if (k) mus[k] = 1;
+    return precFrom(mus);
   }
   const SKIN = new Set(['head', 'hair', 'hands', 'feet', 'ankles', 'knees']);
   const frMuscle = (s) => MUSCLES[s] || cap(String(s));
@@ -452,12 +588,18 @@
       if (v === on) return;
       on = v; const my = ++gen;
       if (!on) { stop(); return; }
+      let anim0 = false;   // 0.15.1 : la photo fixe (plus légère) en attendant le gif
+      fetchBytes(ex, 'i').then(async (p) => {
+        if (!p || my !== gen || anim0) return;
+        try { const bmp = await createImageBitmap(await p.blob()); if (my === gen && !anim0) { c.width = 180; c.height = 180; c.getContext('2d').drawImage(bmp, 0, 0, 180, 180); } bmp.close(); } catch (e) { /* sans photo : on attend le gif */ }
+      });
       const r = await fetchBytes(ex, 'a');
       const buf = r ? new Uint8Array(await r.arrayBuffer().catch(() => new ArrayBuffer(0))) : null;
       if (my !== gen) return;
       let rd = null;
       try { rd = buf && buf.length && window.GifReader ? new window.GifReader(buf) : null; } catch (e) { rd = null; }
-      if (!rd) { c.classList.add('broken'); return; }
+      anim0 = true;
+      if (!rd) { if (!c.width) c.classList.add('broken'); return; }
       c.classList.remove('broken');
       c.width = rd.width; c.height = rd.height;
       const ctx = c.getContext('2d');
@@ -886,7 +1028,7 @@
       S.exercises = []; S.loadError = true;
     }
     if (!BODY) { try { BODY = await getJson('data/bodymap.json'); } catch (e) { BODY = null; } }
-    for (const ex of S.exercises) { const pr = has3d(ex) ? precOf(ex.id) : famOf(ex); if (pr) { ex.pm = pr.p; ex.sm = pr.s; } }   // 0.12.0 ; 0.12.1 : familles
+    for (const ex of S.exercises) { const pr = (has3d(ex) && precOf(ex.id)) || famOf(ex); if (pr) { ex.pm = pr.p; ex.sm = pr.s; } }   // 0.12.0 ; 0.12.1 : familles ; 0.15.0 : tous
     S.byId = new Map(S.exercises.map((e) => [e.id, e]));
     S.byLeaf = new Map();
     for (const ex of S.exercises) { if (!S.byLeaf.has(ex.leaf)) S.byLeaf.set(ex.leaf, []); S.byLeaf.get(ex.leaf).push(ex); }
@@ -2822,9 +2964,7 @@
     tib: [T('Muscle à l’avant du tibia.'), T('Relever la pointe du pied.')],
   };
   // Muscle entier -> ses portions (allumées ensemble quand on touche le muscle entier).
-  const ANAT_CONT = { delt: ['deltA', 'deltM', 'deltP'], cuff: ['supra', 'infra'], pec: ['pecClav', 'pecStern', 'pecAbd'], trap: ['trapSup', 'trapMoy', 'trapInf'],
-    biceps: ['bicLong', 'bicCourt'], triceps: ['triLong', 'triLat', 'triMed'], forearm: ['brachio', 'flex', 'ext'], abd: ['moyFess', 'tfl'],
-    add: ['grandAdd', 'longAdd', 'gracile', 'pectine'], quad: ['droitFem', 'vasteLat', 'vasteMed'], ham: ['bicFem', 'semi'], calf: ['gastroMed', 'gastroLat', 'soleus'] };
+  const ANAT_CONT = PORT;
   // Vus de dos d'abord.
   const ANAT_BACK = new Set(['deltP', 'cuff', 'supra', 'infra', 'trap', 'trapSup', 'trapMoy', 'trapInf', 'rhomb', 'lat', 'grandRond', 'low', 'triceps', 'triLong', 'triLat', 'triMed',
     'glute', 'moyFess', 'pir', 'ham', 'bicFem', 'semi', 'calf', 'gastroMed', 'gastroLat', 'soleus']);
@@ -2838,11 +2978,13 @@
   const ANAT_PAR = {}; for (const [p, ks] of Object.entries(ANAT_CONT)) for (const k of ks) ANAT_PAR[k] = p;
   const anatList = (top) => Object.keys(ANAT).filter((k) => anatTop(k) === top && (ANAT_GROUPED.has(top) ? !ANAT_PAR[k] : !ANAT_CONT[k]));
   const anatHas = (top) => anatList(top).length > 0;
-  // Exercices qui travaillent ce muscle en principal (muscles précis, sinon muscle du catalogue).
-  function anatExercises(k) {
+  // Exercices qui travaillent ce muscle en principal (muscles précis, sinon muscle du catalogue) ; st : étirements qui l'étirent (0.15.0).
+  // sec : exercices où il est secondaire seulement (0.15.0).
+  function anatExercises(k, st, sec) {
     const keys = new Set([k].concat(ANAT_CONT[k] || []));
     const names = new Set(Object.keys(ANAT_KEY).filter((n) => keys.has(ANAT_KEY[n])));
-    return S.exercises.filter((ex) => !ex.st && !ex.missing && (ex.pm ? ex.pm.some((m) => names.has(m)) : names.has(ex.p)))
+    const has = (l) => (l || []).some((m) => names.has(m));
+    return S.exercises.filter((ex) => !ex.st === !st && !ex.missing && (sec ? !has(ex.pm) && has(ex.sm) : ex.pm ? has(ex.pm) : names.has(ex.p)))
       .sort((a, b) => (b.pm ? 1 : 0) - (a.pm ? 1 : 0) || dn(a).localeCompare(dn(b), 'fr'));
   }
   const hexRgba = (hx, a) => [parseInt(hx.slice(1, 3), 16) / 255, parseInt(hx.slice(3, 5), 16) / 255, parseInt(hx.slice(5, 7), 16) / 255, a];
@@ -2874,8 +3016,12 @@
     }
     function paintModel() {
       if (!cv || !cv._colors) return;
-      const on = sel ? new Set([sel].concat(ANAT_CONT[sel] || [])) : null;
-      const c = {}; for (const k of on || list) if (col[k]) c[k] = hexRgba(col[k], 0.92);
+      const c = {};
+      if (!sel) { for (const k of list) if (col[k]) c[k] = hexRgba(col[k], 0.92); }
+      else {   // 0.15.1 : une petite portion (sus-épineux, pectiné…) reste repérable
+        if (ANAT_PAR[sel]) c[ANAT_PAR[sel]] = hexRgba('#ACA0FF', 0.4);
+        for (const k of [sel].concat(ANAT_CONT[sel] || [])) c[k] = hexRgba('#5B3BFF', 1);
+      }
       cv._colors(c);
     }
     const dot = (k) => h('span', { class: 'anat-dot', style: { background: col[k] || 'var(--lav)' }, 'aria-hidden': 'true' });
@@ -2886,7 +3032,9 @@
           ...list.map((k) => h('button', { type: 'button', class: 'mrow anat-row', onclick: () => pick(k) }, dot(k), h('span', { class: 'mt' }, h('b', { text: frMuscle(PREC[k][0]) })), icon('right'))));
         return;
       }
-      const exs = anatExercises(sel);
+      const exs = anatExercises(sel); const sts = anatExercises(sel, true); const secs = anatExercises(sel, false, true);
+      const rows = (l) => h('div', { class: 'results' }, l.slice(0, 60).map((ex) => h('div', { class: 'exrow' },
+        h('button', { type: 'button', class: 'open', onclick: () => { anatThen = () => go('exercise', ex.id); history.back(); } }, thumb(ex), h('span', { class: 'nm', text: dn(ex) })))));
       const up = list.includes(sel) ? null : ANAT_PAR[sel];
       const parts = list.includes(sel) && ANAT_GROUPED.has(top) ? ANAT_CONT[sel] || [] : [];
       sheet.append(
@@ -2897,9 +3045,9 @@
         parts.length ? h('h2', { class: 'anat-h', text: T('Ses parties') }) : null,
         ...parts.map((k) => h('button', { type: 'button', class: 'mrow anat-row', onclick: () => pick(k) }, dot(k), h('span', { class: 'mt' }, h('b', { text: frMuscle(PREC[k][0]) })), icon('right'))),
         h('p', { class: 'res-n', text: plural(exs.length, 'exercice', 'exercices') }),
-        exs.length ? h('div', { class: 'results' }, exs.slice(0, 60).map((ex) => h('div', { class: 'exrow' },
-          h('button', { type: 'button', class: 'open', onclick: () => { anatThen = () => go('exercise', ex.id); history.back(); } }, thumb(ex), h('span', { class: 'nm', text: dn(ex) })))))
-          : h('p', { class: 'empty-note', text: T('Aucun exercice de la bibliothèque ne le travaille en principal.') }));
+        exs.length ? rows(exs) : h('p', { class: 'empty-note', text: T('Aucun exercice de la bibliothèque ne le travaille en principal.') }),
+        secs.length ? h('h2', { class: 'anat-h', text: T('Le travaillent aussi') }) : null, secs.length ? rows(secs) : null,
+        sts.length ? h('h2', { class: 'anat-h', text: T('Étirements') }) : null, sts.length ? rows(sts) : null);
     }
     function pick(k) {
       sel = k && ANAT[k] ? k : null;
@@ -3824,7 +3972,7 @@
         const fines = [...new Set(list.flatMap((ex) => (ex.pm || []).concat(ex.sm || [])))].filter((m) => !whole.has(m) && leaves.has(LEAF_OF.get(m)))
           .sort((a, b) => frMuscle(a).localeCompare(frMuscle(b), 'fr'));
         if (!fines.includes(fine)) fine = 'all';
-        if (fines.length) {
+        if (fines.length && !(subs.length && sub === 'all')) {   // 0.15.1 : pas deux rangées « Tout » et « Tous les muscles » allumées ensemble
           body.append(h('div', { class: 'chips scroll', role: 'group', 'aria-label': T('Muscle précis') },
             [['all', T('Tous les muscles')]].concat(fines.map((m) => [m, frMuscle(m)])).map(([id, label]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(fine === id),
               onclick: () => { fine = id; keepChips(2); } }, label))));
@@ -4492,7 +4640,7 @@
     return round1(best.get(lastK) - best.get(refK));
   }
   function trendBtn(diff, onclick) {
-    const t = Math.abs(diff) < 0.5 ? { c: 'eq', s: T('= Stable') } : diff > 0 ? { c: 'up', s: T('↑ +{0} kg', fmtNum(Math.round(diff))) } : { c: 'down', s: T('↓ −{0} kg', fmtNum(Math.round(-diff))) };
+    const t = Math.abs(diff) < 0.5 ? { c: 'eq', s: T('= Stable') } : diff > 0 ? { c: 'up', s: T('↑ {0} kg', fmtNum(Math.round(diff))) } : { c: 'down', s: T('↓ {0} kg', fmtNum(Math.round(-diff))) };
     return h('button', { type: 'button', class: 'trend ' + t.c, 'aria-label': T('Tendance : {0}. Voir le graphique.', t.s), onclick }, t.s);
   }
   /* Flèche de tendance (sans bouton) d'un exercice jusqu'au jour donné, pour le calendrier. */
@@ -4501,7 +4649,7 @@
     const diff = trendOf(S.entries.filter((e) => e.exerciseId === id && isLift(e) && e.ts < end));
     if (diff === null) return null;
     const c = Math.abs(diff) < 0.5 ? 'eq' : diff > 0 ? 'up' : 'down';
-    return h('span', { class: 'trend small ' + c, text: c === 'eq' ? T('= Stable') : c === 'up' ? T('↑ +{0} kg', fmtNum(Math.round(diff))) : T('↓ −{0} kg', fmtNum(Math.round(-diff))) });
+    return h('span', { class: 'trend small ' + c, text: c === 'eq' ? T('= Stable') : c === 'up' ? T('↑ {0} kg', fmtNum(Math.round(diff))) : T('↓ {0} kg', fmtNum(Math.round(-diff))) });
   }
   const progGraph = (id, day) => go('exercise', day ? { id, day, prog: true } : { id, prog: true });
   function viewProgress(arg, ui) {
@@ -4681,7 +4829,7 @@
           const sets = ents.filter((e) => e.exerciseId === id);
           const ex = getEx(id, sets[0] && sets[0].name);
           const plan = meta && meta.plan[id];
-          const txt = sets.length ? sets.map(entryText).join(' · ')
+          const txt = sets.length ? sets.map((e) => entryText(e).replace(/ /g, '\u00a0')).join(' · ')
             : plan && plan.length ? T('À faire · ') + (plannedSame(plan) || plan.map(plannedText).join(' · ')) : T('À faire');
           out.append(h('button', { type: 'button', class: 'card calday-ex', onclick: () => go('exercise', { id, day: key }) },
             ex.missing ? null : thumb(ex),   // 0.8.8 : aperçu de l'exercice

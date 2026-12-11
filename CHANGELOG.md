@@ -1,5 +1,22 @@
 # WorkLog : historique des versions
 
+## 0.15.1
+**Corrections d’affichage**
+- Les vignettes animées affichent tout de suite une photo fixe de l’exercice, puis l’animation dès qu’elle est prête.
+- Dans un groupe musculaire, le bouton « Anatomie » se place à côté du nom du groupe. Le bouton « Muscles » passe sur la ligne du dessus.
+- Dans un groupe qui a des sous-groupes (Bras, Jambes), la rangée des muscles précis n’apparaît qu’après le choix d’un sous-groupe.
+- Écran Anatomie : le muscle choisi s’allume en violet vif, et le muscle entier autour de lui en violet pâle. Les petits muscles se repèrent facilement.
+- Les encadrés des groupes musculaires n’ont plus d’espace vide sous leur titre.
+- Le bouton des filtres suit les couleurs de l’app.
+- Le détail d’une journée : le même écart entre les trois boutons du bas, une série n’est plus coupée au milieu (« 60 kg × 10 » reste sur une ligne), et le badge de progression n’affiche plus deux signes (« ↑ 13 kg »).
+
+## 0.15.0
+**Muscles précis pour tous les exercices**
+- Chaque exercice de la bibliothèque indique maintenant ses muscles précis : par exemple vaste latéral, vaste médial et droit fémoral au lieu de « quadriceps », ou faisceau claviculaire au lieu de « pectoraux ». Les muscles principaux et secondaires restent séparés.
+- Les étirements indiquent aussi les muscles qu’ils étirent.
+- Les figures de gymnastique (planche, front lever, back lever, maltese, drapeau) et la rotation interne de l’épaule ont aussi leurs muscles précis.
+- Écran Anatomie : chaque muscle montre les exercices qui le travaillent en principal, puis ceux qui le travaillent aussi (en secondaire), puis les étirements qui l’étirent. Plus aucune partie du corps sans exercice.
+
 ## 0.14.1
 **Calcul du poids réparé et écran Anatomie plus simple pour les jambes**
 - Calcul du poids : le résultat s’affiche de nouveau dans la case pendant que tu tapes ton calcul. Il restait invisible sur iPhone.
