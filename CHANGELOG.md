@@ -1,5 +1,9 @@
 # WorkLog : historique des versions
 
+## 0.15.2
+**Correction**
+- Écran Anatomie : le mot « null » n’apparaît plus sous la description d’un muscle qui n’a pas de parties (le psoas par exemple).
+
 ## 0.15.1
 **Corrections d’affichage**
 - Les vignettes animées affichent tout de suite une photo fixe de l’exercice, puis l’animation dès qu’elle est prête.

@@ -14,7 +14,7 @@
   const BACKUP_KEY = 'worklog.backup.v1';
   const ARCHIVE_KEY = 'worklog.archive.v1';
   const DATA_V = 2;
-  const APP_VERSION = '0.15.1';
+  const APP_VERSION = '0.15.2';
   const SYNC_KEY = 'worklog.sync.v1';   // connexion au NAS : jeton et suivi, gardés sur ce téléphone uniquement
   const LANG_KEY = 'worklog.lang';
   const NS = 'http://www.w3.org/2000/svg';
@@ -3037,7 +3037,7 @@
         h('button', { type: 'button', class: 'open', onclick: () => { anatThen = () => go('exercise', ex.id); history.back(); } }, thumb(ex), h('span', { class: 'nm', text: dn(ex) })))));
       const up = list.includes(sel) ? null : ANAT_PAR[sel];
       const parts = list.includes(sel) && ANAT_GROUPED.has(top) ? ANAT_CONT[sel] || [] : [];
-      sheet.append(
+      sheet.append(...[   // append natif écrit « null » en texte : on retire les blocs vides
         h('button', { type: 'button', class: 'linkbtn anat-all', onclick: () => pick(up) }, icon('left'), up ? frMuscle(PREC[up][0]) : T('Tous les muscles')),
         h('h2', { class: 'anat-name' }, dot(sel), frMuscle(PREC[sel][0])),
         h('p', { class: 'kicker', text: T('Rôle') }), h('p', { class: 'anat-tx', text: ANAT[sel][0] }),
@@ -3047,7 +3047,7 @@
         h('p', { class: 'res-n', text: plural(exs.length, 'exercice', 'exercices') }),
         exs.length ? rows(exs) : h('p', { class: 'empty-note', text: T('Aucun exercice de la bibliothèque ne le travaille en principal.') }),
         secs.length ? h('h2', { class: 'anat-h', text: T('Le travaillent aussi') }) : null, secs.length ? rows(secs) : null,
-        sts.length ? h('h2', { class: 'anat-h', text: T('Étirements') }) : null, sts.length ? rows(sts) : null);
+        sts.length ? h('h2', { class: 'anat-h', text: T('Étirements') }) : null, sts.length ? rows(sts) : null].filter(Boolean));
     }
     function pick(k) {
       sel = k && ANAT[k] ? k : null;
