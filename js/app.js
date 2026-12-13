@@ -14,7 +14,7 @@
   const BACKUP_KEY = 'worklog.backup.v1';
   const ARCHIVE_KEY = 'worklog.archive.v1';
   const DATA_V = 2;
-  const APP_VERSION = '0.16.0';
+  const APP_VERSION = '0.16.1';
   const SYNC_KEY = 'worklog.sync.v1';   // connexion au NAS : jeton et suivi, gardés sur ce téléphone uniquement
   const LANG_KEY = 'worklog.lang';
   const NS = 'http://www.w3.org/2000/svg';
@@ -2208,7 +2208,8 @@
     const e = Object.assign({ id: uid(), exerciseId: ex.id, name: ex.name, ts: ts || now, created: now }, vals);
     const k = dayKey(e.ts);
     // 0.10.0 : repos réel = écart avec la série précédente du jour (moins de 30 min), modifiable ensuite.
-    if (!fin(e.rest)) { const prev = S.entries.filter((x) => x.ts < e.ts && dayKey(x.ts) === k).reduce((m, x) => Math.max(m, x.ts), 0); if (prev && e.ts - prev < 1800000) e.rest = Math.round((e.ts - prev) / 1000); }
+    // 0.16.1 : seulement si la série d'avant est du même exercice (sinon c'est un changement d'exercice, pas un repos).
+    if (!fin(e.rest)) { const prev = S.entries.filter((x) => x.ts < e.ts && dayKey(x.ts) === k).reduce((m, x) => (!m || x.ts > m.ts ? x : m), null); if (prev && prev.exerciseId === e.exerciseId && e.ts - prev.ts < 1800000) e.rest = Math.round((e.ts - prev.ts) / 1000); }
     if (!e.ty) delete e.ty;
     if (!e.calc) delete e.calc;
     S.entries.push(e);
@@ -2376,7 +2377,7 @@
       cut < 0 ? rb : h('span', { class: 'cl-b' }, h('b', { text: text.slice(cut + 3) }), rb));
     if (!copy) return [h('span', { class: 'copyline' }, lines), edit];
     const go = h('span', { class: 'go' }, icon('copy'));
-    return [h('button', { type: 'button', class: 'copyline', 'aria-label': T('Recopier la série ') + text + (rb ? ', ' + T('Record') : ''), onclick: () => { if (copy()) go.replaceChildren(h('span', { text: T('Recopié · à valider') })); } },
+    return [h('button', { type: 'button', class: 'copyline', 'aria-label': T('Recopier la série ') + text + (rb ? ', ' + T('Record') : ''), onclick: (ev) => { if (copy()) { ev.currentTarget.classList.add('copied'); go.replaceChildren(h('span', { text: T('Recopié · à valider') })); } } },
       lines, go), edit];
   }
   /* Carte « À faire maintenant » / « Reprendre » : − / + sur le poids et les répétitions, puis « Valider ». */
@@ -3142,7 +3143,9 @@
           h('div', { class: 'sers' }, list.map((e) => {
             const lift = e.c !== 1;
             const n = lift && !e.ty ? ++nN : nN + 1;
-            const sub = [e.calc, e.ty ? TY_INFO[e.ty][0] + (e.ty === 'e' ? T(' · hors volume') : '') : '', fin(e.rest) ? T('repos {0}', mmss(e.rest)) : ''].filter(Boolean).join(' · ');
+            // 0.16.1 : 1re série de l'exercice du jour après un autre exercice : le temps écoulé n'est pas un repos.
+            const newEx = e === list[0] && dayEntries(k).some((x) => x.ts < e.ts && x.exerciseId !== e.exerciseId);
+            const sub = [e.calc, e.ty ? TY_INFO[e.ty][0] + (e.ty === 'e' ? T(' · hors volume') : '') : '', newEx ? T('nouvel exercice, repos non compté') : fin(e.rest) ? T('repos {0}', mmss(e.rest)) : ''].filter(Boolean).join(' · ');
             const rc = e === recE && isRecord(e);
             return swipeable(h('div', { class: 'ser' + (e.ty === 'e' ? ' e' : '') + (lift ? '' : ' one') + (serie ? ' cpy' : '') },
               lift ? h('button', { type: 'button', class: 'ty' + (e.ty ? ' l' : ''), 'aria-label': T('Type de la série : {0}. Changer', TY_INFO[e.ty || ''][0]), text: e.ty ? TY_LET[e.ty] : String(n),
@@ -5003,8 +5006,8 @@
             h('button', { type: 'button', class: 'xopen', onclick: () => go('exercise', { id, day: key }) },
               h('span', { class: 'xvis' }, thumb(ex), h('span', { class: 'xst ' + state, 'aria-hidden': 'true' }, state === 'done' ? icon('check') : null)),
               h('span', { class: 'row-t' }, h('b', { text: dn(ex) }), h('span', { class: 'xsub' }, h('span', { text: sub }),
-                // 0.10.0 : séries faites comparées aux prévues : autant → vert, moins → orange, plus → rouge (jamais la cible de la semaine ici).
-                planAll && sets.length && !cardioKind(ex) ? pill(sets.length === planAll.length ? 'g' : sets.length < planAll.length ? 'o' : 'r',
+                // 0.10.0 : séries faites comparées aux prévues : autant → vert, moins → orange, plus → rouge (jamais la cible de la semaine ici). 0.16.1 : seulement dans une séance de programme.
+                planAll && sets.length && !cardioKind(ex) && progDay(key) ? pill(sets.length === planAll.length ? 'g' : sets.length < planAll.length ? 'o' : 'r',
                   sets.length === planAll.length ? T('Séries faites comme prévu') : sets.length < planAll.length ? T('Moins de séries que prévu') : T('Plus de séries que prévu')) : null))));
           const up = planAll && !sets.length && isToday && !cardioKind(ex) ? progUp(id, key) : 0;
           if (up) {
@@ -5013,7 +5016,7 @@
             el.append(h('button', { type: 'button', class: 'pw', 'aria-label': T('Pourquoi la charge monte'), onclick: () => { why.hidden = !why.hidden; } },
               h('b', { text: fmtNum(r2(l.w + up)) + ' kg' }), h('u', { text: '↑ +' + fmtNum(up) + ' kg' })), why);
           }
-          if (planAll && sets.length && !cardioKind(ex)) el.append(pillExtra(el, () => [h('span', { text: T('Vert : séries faites comme prévu. Orange : moins que prévu. Rouge : plus que prévu.') })]));
+          if (planAll && sets.length && !cardioKind(ex) && progDay(key)) el.append(pillExtra(el, () => [h('span', { text: T('Vert : séries faites comme prévu. Orange : moins que prévu. Rouge : plus que prévu.') })]));
           return swipeable(el, () => removeFromDay(id), T('Retirer ') + dn(ex) + T(' de la séance'));
         };
         groups.forEach((g, gi) => {
@@ -5255,7 +5258,7 @@
     const paint = (open) => {
       card.classList.toggle('xexp', open);
       box.replaceChildren(open ? h('div', { class: 'expl', role: 'region', 'aria-label': T('Explication de la pastille') }, ...expl(),
-        h('button', { type: 'button', class: 'btn acc wide', text: T('Replier'), onclick: () => paint(false) }))
+        h('button', { type: 'button', class: 'xl', 'aria-expanded': 'true', text: T('Replier'), onclick: () => paint(false) }))
         : h('button', { type: 'button', class: 'xl', 'aria-expanded': 'false', text: T('Explication pastille'), onclick: () => paint(true) }));
     };
     paint(false);

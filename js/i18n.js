@@ -1027,6 +1027,7 @@ window.WL_EN = {
  "Explication de la pastille": "Dot explanation",
  "Replier": "Collapse",
  "Explication pastille": "What the dot means",
+ "nouvel exercice, repos non compté": "new exercise, rest not counted",
  "Aucun autre exercice pour ce muscle.": "No other exercise for this muscle.",
  "Même muscle principal. Tes favoris d’abord.": "Same main muscle. Your favourites first.",
  "Remplacer « {0} » par « {1} »": "Replace “{0}” with “{1}”",

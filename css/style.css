@@ -1979,3 +1979,8 @@ button.mchip::after { content: ''; position: absolute; inset: -9px 0; }
 /* 0.15.1 : « Muscles » sur sa ligne, le nom du groupe et « Anatomie » côte à côte en dessous (le bouton ne passe plus sous le nom). */
 .library .grp-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }
 .library .grp-head > .pill:first-child { grid-column: 1 / -1; justify-self: start; }
+/* 0.16.1 : « Recopié · à valider » passe sous la série au lieu d'écraser le poids */
+.saved-line .copyline.copied { flex-wrap: wrap; row-gap: 6px; }
+.saved-line .copyline.copied .cl-t { flex-basis: 100%; }
+/* 0.16.1 : le bouton fixe (2 lignes possibles) ne cache plus la fin de la page */
+#app:has(.btn.acc.wide.fixed:not([hidden])) { padding-bottom: calc(env(safe-area-inset-bottom) + 132px); }

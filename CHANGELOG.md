@@ -1,5 +1,13 @@
 # WorkLog : historique des versions
 
+## 0.16.1
+**Séance du jour plus claire**
+- La pastille de couleur et son explication n’apparaissent plus que dans les séances d’un programme.
+- « Replier » est maintenant un simple lien, plus un gros bouton.
+- La première série d’un exercice n’affiche plus un faux temps de repos : elle indique « nouvel exercice, repos non compté ».
+- Le bouton « Reprendre » ne cache plus la fin de la page.
+- Après « Recopier », le message « Recopié · à valider » passe sous la série et ne coupe plus le poids.
+
 ## 0.16.0
 **Muscles plus précis**
 - Chaque exercice ne met en principal que les parties du muscle qu’il travaille vraiment, d’après des études de l’activité et de la prise de muscle.
