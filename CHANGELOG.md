@@ -1,5 +1,12 @@
 # WorkLog : historique des versions
 
+## 0.17.0
+**Bilan de la séance**
+- Un bouton « Bilan de la séance » apparaît en bas de chaque journée et dans le calendrier, quand tu touches un jour.
+- Le bilan montre sur le mannequin, de face ou de dos, les parties de muscle travaillées en principal (jaune) et en secondaire (violet clair), et celles que la séance n’a pas touchées.
+- Pour chaque partie oubliée, il propose 3 exercices avec leur animation.
+- Aujourd’hui, « Ajouter » met l’exercice dans ta séance. Pour un jour passé, tu choisis des exercices puis « Créer une séance avec ces exercices », et tu la places avec « Quand ? ».
+
 ## 0.16.1
 **Séance du jour plus claire**
 - La pastille de couleur et son explication n’apparaissent plus que dans les séances d’un programme.

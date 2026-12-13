@@ -14,7 +14,7 @@
   const BACKUP_KEY = 'worklog.backup.v1';
   const ARCHIVE_KEY = 'worklog.archive.v1';
   const DATA_V = 2;
-  const APP_VERSION = '0.16.1';
+  const APP_VERSION = '0.17.0';
   const SYNC_KEY = 'worklog.sync.v1';   // connexion au NAS : jeton et suivi, gardés sur ce téléphone uniquement
   const LANG_KEY = 'worklog.lang';
   const NS = 'http://www.w3.org/2000/svg';
@@ -3087,6 +3087,125 @@
     paintFace(); paintModel(); paintSheet();
     anatEl.querySelector('.iconbtn').focus({ preventScroll: true });
   }
+
+  /* 0.17.0 : bilan de la séance (feuille du bas, ouverte par un bouton). Portions travaillées d'après les muscles précis des exercices faits ;
+     portions oubliées = parties des groupes travaillés en principal que rien n'a touchées ; 3 exercices par portion oubliée.
+     Aujourd'hui ou plus tard : « Ajouter » met l'exercice dans la journée. Jour passé : on coche, puis « Créer une séance avec ces exercices ». */
+  const rvParts = (k) => ANAT_CONT[k] || [k];
+  const rvLeaves = (top) => Object.keys(ANAT).filter((k) => anatTop(k) === top && !ANAT_CONT[k]);
+  function reviewOf(key) {
+    const ids = [...new Set(dayEntries(key).filter((e) => e.c !== 1).map((e) => e.exerciseId))].filter((id) => { const ex = getEx(id); return !ex.missing && !ex.st && !cardioKind(ex); });
+    const p = new Set(); const sc = new Set();
+    for (const id of ids) {
+      const ex = getEx(id);
+      for (const m of ex.pm || [ex.p]) for (const k of rvParts(ANAT_KEY[m] || '')) if (ANAT[k]) p.add(k);
+      for (const m of ex.sm || ex.s || []) for (const k of rvParts(ANAT_KEY[m] || '')) if (ANAT[k]) sc.add(k);
+    }
+    for (const k of p) sc.delete(k);
+    const tops = [...new Set([...p].map(anatTop).filter(Boolean))];
+    const miss = tops.flatMap((t) => rvLeaves(t).filter((k) => !p.has(k) && !sc.has(k)));
+    const used = new Set(ids);
+    const sug = miss.map((k) => {
+      const l = anatExercises(k).filter((ex) => !used.has(ex.id) && !cardioKind(ex) && !S.avis[ex.id])
+        .sort((a, b) => (S.favs.has(b.id) ? 1 : 0) - (S.favs.has(a.id) ? 1 : 0) || (has3d(b) ? 1 : 0) - (has3d(a) ? 1 : 0)).slice(0, 3);
+      l.forEach((ex) => used.add(ex.id));
+      return [k, l];
+    }).filter((x) => x[1].length);
+    return { any: dayEntries(key).length > 0, ids, p: [...p], s: [...sc], miss, sug, tops };
+  }
+  function openReview(key, after) {
+    const rv = reviewOf(key);
+    const past = key < todayKey();
+    const chosen = new Set();   // jour passé : exercices cochés pour la nouvelle séance
+    const name = (k) => frMuscle(PREC[k][0]);
+    const lowFirst = (t) => t.charAt(0).toLowerCase() + t.slice(1);
+    const list = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + T(' et ') + a[a.length - 1]);
+    let changed = false;
+    bottomSheet((box, close, onCancel) => {
+      box.classList.add('rv');
+      const done = () => close(() => { if (changed && after) after(); });
+      onCancel(() => { if (changed && after) after(); });
+      const st = dayStats(dayEntries(key));
+      box.append(h('h2', { class: 'bs-title', text: T('Bilan de la séance') }),
+        h('p', { class: 'rv-sub', text: (S.sessions[key] ? sessionTitle(S.sessions[key]) + ' · ' : '') + plural(st.nEx, 'exercice', 'exercices') + ' · ' + plural(st.nSets, 'série', 'séries') }));
+      if (!rv.any || !rv.ids.length) {
+        box.append(h('div', { class: 'rv-empty' }, icon(rv.any ? 'clock' : 'plus'),
+          h('b', { text: rv.any ? T('Pas de muscle à afficher') : T('Rien à analyser') }),
+          h('p', { text: rv.any ? T('Le bilan ne suit que la musculation. Cette séance contient du cardio ou des étirements.') : T('Aucune série notée ce jour-là. Fais au moins une série de musculation pour voir les muscles travaillés.') })),
+          !rv.any && !past ? h('button', { type: 'button', class: 'btn ghost wide', onclick: () => close(() => go('library', { pick: 'day', id: key })) }, icon('plus'), T('Ajouter un exercice')) : '');
+        return;
+      }
+      // Mannequin de l'écran Anatomie : principal citron, secondaire lavande, oublié en blanc pâle (et toujours écrit en toutes lettres).
+      const lvl = {}; rv.p.forEach((k) => { lvl[k] = 2; }); rv.s.forEach((k) => { lvl[k] = 1; }); rv.miss.forEach((k) => { lvl[k] = 0; });
+      const LV = [T('Pas travaillé'), T('Secondaire'), T('Principal')];
+      const keys = Object.keys(lvl);
+      const pickLine = h('p', { class: 'rv-pick', 'aria-live': 'polite' });
+      const cv = W3 && W3.anat ? W3.anat({ keys, onPick: (k) => { pickLine.textContent = k && k in lvl ? name(k) + ' · ' + LV[lvl[k]] : ''; } }) : null;
+      let face = keys.filter((k) => ANAT_BACK.has(k)).length * 2 > keys.length ? 'back' : 'front';
+      const segB = (v, label) => h('button', { type: 'button', class: 'segb', 'aria-pressed': String(face === v), onclick: () => { face = v; paintFace(); } }, label);
+      const seg = h('div', { class: 'seg', role: 'group', 'aria-label': T('Vue') }, segB('front', T('Face')), segB('back', T('Dos')));
+      function paintFace() {
+        seg.querySelectorAll('.segb').forEach((b, i) => b.setAttribute('aria-pressed', String((i === 0) === (face === 'front'))));
+        if (cv && cv._face) cv._face(face);
+      }
+      if (cv) {
+        const c = {}; for (const k of keys) c[k] = lvl[k] === 2 ? hexRgba('#E6FF2B', 0.95) : lvl[k] === 1 ? hexRgba('#ACA0FF', 0.9) : hexRgba('#FFFFFF', 0.32);
+        cv._colors(c);
+        box.append(h('div', { class: 'rv-stage' }, cv), seg, pickLine);
+        paintFace();
+      }
+      box.append(h('div', { class: 'rv-leg' }, ...[2, 1, 0].map((l) => h('span', {}, h('i', { class: 'rv-sw l' + l, 'aria-hidden': 'true' }), LV[l]))));
+      box.append(rv.miss.length
+        ? h('div', { class: 'rv-hl' }, h('b', { text: list(rv.miss.map((k, i) => (i ? lowFirst(name(k)) : name(k)))) + ' : ' + (rv.miss.length > 1 ? T('pas travaillés') : T('pas travaillé')) }),
+          h('p', { text: rv.sug.length ? T('Ajoute un exercice pour compléter ta séance.') : T('Aucun exercice de la bibliothèque ne les travaille en principal.') }))
+        : h('div', { class: 'rv-hl ok' }, icon('check'), h('span', {}, h('b', { text: T('Tous les muscles de la séance ont été travaillés') }),
+          h('p', { text: T('{0} en principal, {1} en secondaire.', plural(rv.p.length, 'portion', 'portions'), rv.s.length) }))));
+      const cta = past ? h('button', { type: 'button', class: 'btn acc wide', hidden: true, onclick: () => close(() => {
+        const p = emptyPlan();
+        p.name = T('Compléments · {0}', rv.tops.map((t) => TREE.find((x) => x.id === t).label).join(', '));
+        p.items = [...chosen].map((id) => ({ ex: id, sets: [] }));
+        S.planDraft = { p, isNew: true, base: planSig(emptyPlan()) };
+        go('plan', p.id);
+        toast(T('Vérifie la séance, choisis « Quand ? » puis touche « Valider »'));
+      }) }) : null;
+      const paintCta = () => { if (!cta) return; cta.hidden = !chosen.size; cta.textContent = T('Créer une séance avec ces exercices ({0})', chosen.size); };
+      const inDay = (id) => dayOrder(key).includes(id);
+      function toggle(ex, btn) {
+        let on;
+        if (past) { on = !chosen.has(ex.id); if (on) chosen.add(ex.id); else chosen.delete(ex.id); paintCta(); }
+        else {
+          const d = dayMeta(key, true);
+          if (inDay(ex.id)) {
+            if (dayEntries(key).some((e) => e.exerciseId === ex.id)) { toast(T('Cet exercice a déjà des séries ce jour-là.')); return; }
+            d.order = d.order.filter((x) => x !== ex.id); delete d.plan[ex.id]; on = false;
+          } else { d.order = dayOrder(key).concat([ex.id]); on = true; }
+          saveUser(); changed = true;
+          toast(on ? T('Ajouté à la séance') : T('Retiré de la séance'), { flash: true });
+        }
+        paintBtn(btn, on, ex);
+      }
+      function paintBtn(btn, on, ex) {
+        btn.setAttribute('aria-pressed', String(on));
+        btn.setAttribute('aria-label', (on ? (past ? T('Ne plus choisir ') : T('Retirer ')) : (past ? T('Choisir ') : T('Ajouter '))) + dn(ex));
+        btn.replaceChildren(icon(on ? 'check' : 'plus'), h('span', { text: on ? (past ? T('Choisi') : T('Ajouté')) : (past ? T('Choisir') : T('Ajouter')) }));
+      }
+      if (rv.sug.length) {
+        box.append(h('h3', { class: 'rv-h', text: T('Pour compléter') }));
+        for (const [k, exs] of rv.sug) {
+          box.append(h('p', { class: 'rv-por' }, h('i', { class: 'rv-sw l0', 'aria-hidden': 'true' }), name(k)));
+          for (const ex of exs) {
+            const btn = h('button', { type: 'button', class: 'rv-add', onclick: () => toggle(ex, btn) });
+            paintBtn(btn, past ? chosen.has(ex.id) : inDay(ex.id), ex);
+            box.append(h('div', { class: 'rv-ex' }, thumb(ex), h('span', { class: 'rv-t' }, h('b', { text: dn(ex) }), h('small', { text: eqLabel(eqOf(ex)) })), btn));
+          }
+        }
+      }
+      box.append(h('h3', { class: 'rv-h', text: T('Travaillé') }),
+        ...rv.p.concat(rv.s).map((k) => h('p', { class: 'rv-row' }, h('i', { class: 'rv-sw l' + lvl[k], 'aria-hidden': 'true' }), h('span', { text: name(k) }), h('em', { text: LV[lvl[k]] }))));
+      if (cta) box.append(h('div', { class: 'rv-foot' }, cta));
+      box.append(h('button', { type: 'button', class: 'btn ghost wide', text: T('Fermer'), onclick: done }));
+    });
+  }
   const anatOf = (m) => { const k = ANAT_KEY[m]; return k && ANAT[k] && anatTop(k) ? k : null; };
   function viewExercise(arg, ui) {
     const id = typeof arg === 'string' ? arg : (arg && arg.id) || '';
@@ -4862,6 +4981,7 @@
       });
       // La page de la journée garde les modifications (séries, note, menu « … »).
       out.append(h('button', { type: 'button', class: 'btn ghost wide', onclick: () => go('session', key) }, T('Ouvrir la journée')));
+      if (ents.length) out.append(h('button', { type: 'button', class: 'btn ghost wide rv-open', onclick: () => openReview(key, render) }, icon('body'), T('Bilan de la séance')));   // 0.17.0
       // 0.9.0 : « Séances faites » juste sous « Ouvrir la journée » (avant : tout en bas de Progrès), « Refaire aujourd’hui » en dernier.
       if (S.progTab === 'cal') out.append(h('button', { type: 'button', class: 'btn ghost wide', onclick: () => go('seances', { solo: true }) }, T('Séances faites')));
       if (redo) out.append(h('div', { class: 'cal-redo' }, h('button', { type: 'button', class: 'btn acc wide big', onclick: () => redoDay(key) }, icon('copy'), T('Refaire aujourd’hui'))));
@@ -5050,6 +5170,7 @@
       if (entries.length) {
         const st = dayStats(entries);
         body.append(h('p', { class: 'sum pad', text: plural(st.nEx, 'exercice', 'exercices') + ' · ' + plural(st.nSets, 'série', 'séries') + (st.load ? ' · ' + fmtNum(Math.round(st.load)) + ' ' + T('kg au total') : '') }));
+        body.append(h('button', { type: 'button', class: 'btn ghost wide rv-open', onclick: () => openReview(key, render) }, icon('body'), T('Bilan de la séance')));   // 0.17.0
       }
       body.append(noteBox(() => (S.days[key] || {}).note, (v) => { const d = dayMeta(key, true); d.note = v; },
         T('Note de séance : sensations, fatigue…'), T('Note de la séance')));
