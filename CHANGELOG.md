@@ -1,5 +1,20 @@
 # WorkLog : historique des versions
 
+## 0.18.0
+**Bilan de la semaine**
+- Dans Progrès › Calendrier, un bouton « Bilan de la semaine » montre les muscles travaillés sur une période : cette semaine, les 7 derniers jours, 2 semaines ou 1 mois.
+- Tu choisis les groupes à regarder : tout le corps, ou par exemple les bras et les jambes.
+- Pour chaque groupe, une barre compte les séries faites (une série en secondaire compte pour une demi-série), avec un repère de 10 séries par semaine.
+- Les muscles oubliés ont leurs exercices proposés, et « Ajouter » les met dans ta séance du jour.
+
+**Bilan de la séance plus clair**
+- Les muscles pas travaillés tiennent en une ligne courte, au lieu d’un grand encadré.
+- Toucher le nom d’un muscle ouvre sa fiche : où il se trouve et à quoi il sert. La flèche retour ramène au bilan.
+- Quand aucun exercice ne travaille un muscle en principal (comme le supra-épineux), le bilan propose ceux qui le travaillent en secondaire.
+
+**Poids du corps**
+- La case « PDC » apparaît maintenant sur les exercices où le corps bouge avec la charge : fentes, montées sur banc, squats aux haltères ou au kettlebell, mollets debout, hyperextensions, abdos lestés… Pratique pour finir une série dégressive sans charge.
+
 ## 0.17.0
 **Bilan de la séance**
 - Un bouton « Bilan de la séance » apparaît en bas de chaque journée et dans le calendrier, quand tu touches un jour.
