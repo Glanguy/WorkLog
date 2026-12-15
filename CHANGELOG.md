@@ -1,5 +1,20 @@
 # WorkLog : historique des versions
 
+## 0.19.0
+**24 nouveaux exercices en 3D**
+- Abdos : crunch au sol, jambes sur un banc ou à la poulie haute, relevés de buste (au sol, au banc incliné, à l’espalier, en suspension), relevés de jambes et de genoux, rotation avec bâton, flexions sur le côté.
+- Rotation du buste assis à la machine.
+- Mollets : debout, sur une jambe avec un haltère, assis avec une barre, et trois machines (debout, assis, donkey).
+- Dos, épaules et hanches : soulevé de terre, haussement d’épaules à la trap bar, rotation externe de l’épaule à la poulie, abduction de hanche debout à la poulie basse.
+
+**Exercices 3D corrigés**
+- Le tirage horizontal assis à la poulie est refait : bras tendus au départ, poignée ramenée contre le ventre, pieds sur les cales.
+- Les pieds ne traversent plus la machine sur la presse à cuisses et les curls sur banc incliné.
+- Le matériel de tous les exercices est maintenant aux couleurs de WorkLog.
+
+**Bilan de la semaine**
+- Un nouveau choix, « Dates », permet de regarder la période que tu veux, avec une date de début et une date de fin.
+
 ## 0.18.0
 **Bilan de la semaine**
 - Dans Progrès › Calendrier, un bouton « Bilan de la semaine » montre les muscles travaillés sur une période : cette semaine, les 7 derniers jours, 2 semaines ou 1 mois.

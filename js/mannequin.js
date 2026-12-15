@@ -242,7 +242,7 @@
     const k = {
       pos: (s.pelvis || [0, 0.94, 0]).slice(),
       pq: qMul(qMul(qMul(qY(r[1] || 0), qX(r[0] || 0)), qZ(-(r[2] || 0))), qY(r[3] || 0)),
-      lq: jq(s.lumbar || half), cq: jq(s.chest || half), nq: jq(s.neck), hq: jq(s.head), limbs: {}, float: !!s.float,
+      lq: jq(s.lumbar || half), cq: jq(s.chest || half), nq: jq(s.neck), hq: jq(s.head), haus: s.haus || 0, limbs: {}, float: !!s.float,
     };
     for (const id of LIMBS) k.limbs[id] = Object.assign({}, s[id] || {});
     return k;
@@ -252,7 +252,7 @@
   const part = (q, f) => qSlerp(QI, q, f);
   /* Tronc : la flexion des lombaires est répartie sur 2 vertèbres du modèle, celle du thorax sur 3, celle du cou sur 3. */
   const TWIST = 0.75, TWMAX = 115 * D2R;   // part de la torsion de la main donnée à l'avant-bras, et son maximum
-  function torso(pos, pq, lq, cq, nq, hq, W, P) {
+  function torso(pos, pq, lq, cq, nq, hq, W, P, haus) {   // haus : épaules levées vers les oreilles, en degrés de clavicule (haussement d'épaules)
     const R = RIG; const D = new Array(10);
     D[0] = pq; D[1] = qMul(pq, part(lq, 0.5)); D[2] = qMul(pq, lq);
     D[3] = qMul(D[2], part(cq, 1 / 3)); D[4] = qMul(D[2], part(cq, 2 / 3)); D[5] = qMul(D[2], cq);
@@ -260,7 +260,7 @@
     for (let i = 0; i < 10; i++) W[i] = qMul(D[i], R.bw[i].q);
     P[0] = sub(pos, qRot(pq, R.hipOff));
     for (let i = 1; i < 10; i++) P[i] = add(P[i - 1], qRot(W[i - 1], R.bones[i].t));
-    for (const c of [X.Clavicle_L, X.Clavicle_R]) { W[c] = qMul(D[5], R.bw[c].q); P[c] = add(P[5], qRot(W[5], R.bones[c].t)); }
+    for (const c of [X.Clavicle_L, X.Clavicle_R]) { W[c] = haus ? qMul(qMul(D[5], qZ(c === X.Clavicle_L ? haus : -haus)), R.bw[c].q) : qMul(D[5], R.bw[c].q); P[c] = add(P[5], qRot(W[5], R.bones[c].t)); }
   }
   /* Repères « bassin » et « thorax » des poses, et points utiles, d'après les os. */
   function frames(W, P) {
@@ -378,7 +378,7 @@
     const R = RIG; const pos = K.pos.slice(); let out = null;
     for (let pass = 0; pass < 3; pass++) {
       const W = new Array(NB), P = new Array(NB);
-      torso(pos, K.pq, K.lq, K.cq, K.nq, K.hq, W, P);
+      torso(pos, K.pq, K.lq, K.cq, K.nq, K.hq, W, P, K.haus);
       const F = frames(W, P); const J = {}; const lim = {};
       const put = (i, parent) => { P[i] = add(P[parent], qRot(W[parent], R.bones[i].t)); };
       for (const id of LIMBS) {

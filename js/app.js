@@ -14,7 +14,7 @@
   const BACKUP_KEY = 'worklog.backup.v1';
   const ARCHIVE_KEY = 'worklog.archive.v1';
   const DATA_V = 2;
-  const APP_VERSION = '0.18.0';
+  const APP_VERSION = '0.19.0';
   const SYNC_KEY = 'worklog.sync.v1';   // connexion au NAS : jeton et suivi, gardés sur ce téléphone uniquement
   const LANG_KEY = 'worklog.lang';
   const NS = 'http://www.w3.org/2000/svg';
@@ -3135,10 +3135,15 @@
     return { any: ents.length > 0, ids, p: [...p].filter((k) => !want || inTops(k)), s: [...sc].filter((k) => !want || inTops(k)), miss, sug, tops, sets };
   }
   // 0.18.0 : bilan de la période (Progrès › Calendrier) ; choix gardés le temps de la visite.
-  const RV_PER = [['w', 'Cette semaine'], ['7', '7 derniers jours'], ['14', '2 semaines'], ['30', '1 mois']];
-  let rvPer = 'w'; let rvWant = [];
+  const RV_PER = [['w', 'Cette semaine'], ['7', '7 derniers jours'], ['14', '2 semaines'], ['30', '1 mois'], ['c', 'Dates']];
+  let rvPer = 'w'; let rvWant = []; let rvFrom = ''; let rvTo = '';   // 0.19.0 : 'c' = dates au choix
   function rvRange(per) {
     const tk = todayKey();
+    if (per === 'c') {
+      let a = rvFrom || dayKey(mondayOf(tk)), b = rvTo || tk;
+      if (a > b) [a, b] = [b, a];
+      return { from: a, to: b, days: Math.round((keyDate(b) - keyDate(a)) / 864e5) + 1 };
+    }
     const from = per === 'w' ? dayKey(mondayOf(tk)) : dayKey(keyDate(tk).getTime() - (Number(per) - 1) * 864e5 + 3600e3);
     return { from, to: tk, days: per === 'w' ? 7 : Number(per) };
   }
@@ -3169,8 +3174,17 @@
       if (period) {
         const perSeg = h('div', { class: 'rv-chips', role: 'group', 'aria-label': T('Période') });
         const grpRow = h('div', { class: 'rv-chips', role: 'group', 'aria-label': T('Groupes') });
+        const fromIn = h('input', { class: 'field left', type: 'date', id: 'rv-from' });
+        const toIn = h('input', { class: 'field left', type: 'date', id: 'rv-to' });
+        const onDate = () => { rvFrom = fromIn.value; rvTo = toIn.value; paint(); };
+        fromIn.addEventListener('change', onDate); toIn.addEventListener('change', onDate);
+        const dateRow = h('div', { class: 'rv-dates' },
+          h('div', {}, h('label', { class: 'lbl', for: 'rv-from', text: T('Du') }), fromIn),
+          h('div', {}, h('label', { class: 'lbl', for: 'rv-to', text: T('Au') }), toIn));
         const paintCtl = () => {
           perSeg.replaceChildren(...RV_PER.map(([v, l]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(rvPer === v), onclick: () => { rvPer = v; paintCtl(); paint(); } }, T(l))));
+          dateRow.hidden = rvPer !== 'c';
+          if (rvPer === 'c') { const rg = rvRange('c'); fromIn.value = rg.from; toIn.value = rg.to; fromIn.max = toIn.max = todayKey(); }
           const all = !rvWant.length;
           grpRow.replaceChildren(h('button', { type: 'button', class: 'chip', 'aria-pressed': String(all), onclick: () => { rvWant = []; paintCtl(); paint(); } }, T('Tout le corps')),
             ...rvTops().map((t) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(rvWant.includes(t)), onclick: () => {
@@ -3180,7 +3194,7 @@
             } }, TREE.find((x) => x.id === t).label)));
         };
         paintCtl();
-        box.append(perSeg, grpRow);
+        box.append(perSeg, dateRow, grpRow);
       }
       const stage = cv ? h('div', { hidden: true }, h('div', { class: 'rv-stage' }, cv), seg) : null;   // hors de body : le canevas 3D n'est pas recréé
       const body = h('div', { class: 'rv-body' });

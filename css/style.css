@@ -2013,6 +2013,9 @@ button.mchip::after { content: ''; position: absolute; inset: -9px 0; }
 .rv-note { margin: 0 4px 8px; font-size: 13px; color: var(--muted); }
 .rv-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
 .rv-chips .chip { min-height: 44px; }
+.rv-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 10px; }
+.rv-dates[hidden] { display: none; }
+.rv-dates .field { width: 100%; min-width: 0; }
 .rv-bar { display: grid; gap: 6px; padding: 8px 4px; }
 .rv-bl { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; }
 .rv-bl b { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
