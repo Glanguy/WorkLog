@@ -136,7 +136,33 @@
     }
     surfaces(r);
     handData(r);
+    piedAuSol(r);
     return r;
+  }
+  /* Pied posé sur le dessus (exercices avec « sol »). Les poids du modèle laissent au tibia jusqu'à 60 % du cou-de-pied,
+     8 cm devant la cheville : pied tendu, cette peau reste en avant et fait une bosse. r.wgt2 la rend au pied (une version par côté posé : L, R, LR) ;
+     r.wgt ne change pas. Seules les jambes posées sur le dessus du pied (« foot » de 50 ou plus dans une pose) sont concernées.
+     r.app : points de peau du pied et des orteils, pour savoir s'ils touchent le sol. */
+  const PIVOT = [0, 0.02, 0];   // centre de la cheville du pied posé, par rapport à l'os du modèle
+  function piedAuSol(r) {
+    r.wgt2 = {}; const w = new Uint8Array(r.wgt), lo = r.head.lo, hi = r.head.hi; r.app = {};
+    for (const s of ['L', 'R']) {
+      const a = X['LowerLeg_' + s], b = X['Foot_' + s], t = X['Toes_' + s], o = r.bw[b].p, ez = qRot(r.mb[b], [0, 0, 1]); const app = r.app['l' + s] = [];
+      for (let i = 0; i < r.nv; i++) {
+        let ka = -1, kb = -1, kt = -1;
+        for (let k = i * 4; k < i * 4 + 4; k++) if (w[k]) { if (r.jnt[k] === a) ka = k; else if (r.jnt[k] === b) kb = k; else if (r.jnt[k] === t) kt = k; }
+        if (ka < 0 && kb < 0 && kt < 0) continue;
+        const p = [0, 1, 2].map((k) => lo[k] + r.pos[i * 3 + k] / 65535 * (hi[k] - lo[k])); const d = sub(p, o), y = d[1], z = dot(d, ez); if (y > 0.2) continue;   // z : vers les orteils
+        if (ka < 0 !== kb < 0) for (let k = i * 4; k < i * 4 + 4; k++) if (!w[k]) { if (ka < 0) { r.jnt[k] = a; ka = k; } else { r.jnt[k] = b; kb = k; } break; }   // case libre, de poids nul : rien ne change avec r.wgt
+        if (ka >= 0 && kb >= 0) {
+          const av = 1 - sstep(-0.06, 0.14, y - 0.45 * z), ar = 1 - sstep(-0.12, 0.14, y);   // part du pied : devant la cheville, derrière (talon)
+          const n = w[ka] + w[kb]; w[kb] = Math.round((ar + (av - ar) * sstep(-0.06, 0.06, z)) * n); w[ka] = n - w[kb];
+        }
+        if (i % 4 === 0) app.push(kt >= 0 && w[kt] > 127 ? [1, sub(p, r.bw[t].p), true] : [ka >= 0 ? 1 - w[ka] / 255 : 1, sub(d, PIVOT), false]);
+      }
+      r.wgt2[s === 'L' ? 'L' : 'LR'] = w.slice();
+    }
+    r.wgt2.R = w.map((v, i) => (r.wgt2.L[i] === r.wgt[i] ? v : r.wgt[i]));
   }
 
 
@@ -404,28 +430,68 @@
           if (Math.abs(f) > 1e-4) W[l] = qNorm(qMul(qAxis(norm(sub(P[e], P[l])), f), W[l]));
         }
         if (toes != null) { W[toes] = qMul(qMul(qMul(W[e], qConj(R.bw[e].q)), R.bw[toes].q), qX(L.toes || 0)); put(toes, e); }
-        lim[id] = { ik: r.ik, grab: L.grab || null, kind: L.at ? 'at' : L.atb ? 'atb' : L.on ? 'on' : L.grab ? 'grab' : null, tgt: r.tgt || null, atb: L.atb || null, on: L.on || null, pole: r.pole, grip: !!L.grip, free: !arm && !r.ik, interp: L.interp || null };
+        lim[id] = { ik: r.ik, grab: L.grab || null, kind: L.at ? 'at' : L.atb ? 'atb' : L.on ? 'on' : L.grab ? 'grab' : null, tgt: r.tgt || null, atb: L.atb || null, on: L.on || null, pole: r.pole, grip: !!L.grip, free: !arm && !r.ik, pose: !arm && K.sol.includes(sfx) && L.foot >= 50, interp: L.interp || null };
         if (arm) { J['wrist' + sfx] = P[e]; J['elbow' + sfx] = P[l]; J['sh' + sfx] = P[u]; J['hand' + sfx] = add(P[e], mul(en.a, 0.085)); }
         else { J['hip' + sfx] = P[u]; J['knee' + sfx] = P[l]; J['ankle' + sfx] = P[e]; }
       }
       const JJ = joints(W, P);
-      out = { hp: P[0], W, P, J: JJ, lim, curl: [curlOf(K.limbs.aL), curlOf(K.limbs.aR)] };
+      out = { hp: P[0], W, P, J: JJ, lim, sol: K.sol, mains: K.mains, curl: [curlOf(K.limbs.aL), curlOf(K.limbs.aR)] };
       if (pass === 2 || K.float) break;   // float : corps suspendu ou porté par une machine, pas posé au sol
       const C = F.C;
       const probes = [
         [JJ.heelL, 0.022], [JJ.heelR, 0.022], [JJ.ballL, 0.016], [JJ.ballR, 0.016], [JJ.toeL, 0.012], [JJ.toeR, 0.012], [JJ.ankleL, 0.04], [JJ.ankleR, 0.04],
-        [JJ.kneeL, 0.058], [JJ.kneeR, 0.058], [toW(F.P, [0.09, -0.02, -0.06]), 0.1], [toW(F.P, [-0.09, -0.02, -0.06]), 0.1], [toW(F.P, [0, 0.01, 0.02]), 0.1], [toW(F.P, [0, -0.07, 0]), 0.075],
+        [JJ.kneeL, K.mains && K.sol.includes('L') ? 0.072 : 0.058], [JJ.kneeR, K.mains && K.sol.includes('R') ? 0.072 : 0.058], [toW(F.P, [0.09, -0.02, -0.06]), 0.1], [toW(F.P, [-0.09, -0.02, -0.06]), 0.1], [toW(F.P, [0, 0.01, 0.02]), 0.1], [toW(F.P, [0, -0.07, 0]), 0.075],
         [toW(F.A, [0, 0.03, 0]), 0.105], [toW(C, [0, 0.08, 0.005]), 0.125], [toW(C, [0.1, 0.17, -0.02]), 0.1], [toW(C, [-0.1, 0.17, -0.02]), 0.1],
         [JJ.shL, 0.07], [JJ.shR, 0.07], [JJ.elbowL, 0.045], [JJ.elbowR, 0.045], [JJ.wristL, 0.028], [JJ.wristR, 0.028], [JJ.handL, 0.02], [JJ.handR, 0.02], [JJ.tipL, 0.011], [JJ.tipR, 0.011], [JJ.head, 0.105],
       ];
-      let low = Infinity; for (const [p, rr] of probes) low = Math.min(low, p[1] - rr);
+      // sol invisible : les mains et le pied d'une jambe à genou ne soulèvent pas le corps, auSol() les pose
+      const pose = K.sol ? ['L', 'R'].flatMap((s) => (K.mains ? ['wrist', 'hand', 'tip'] : []).concat(K.limbs['l' + s].foot >= 50 && Math.abs(JJ['knee' + s][1] - JJ['ankle' + s][1]) < 0.4 * B.shin ? ['heel', 'ball', 'toe', 'ankle'] : []).map((n) => JJ[n + s])) : [];
+      let low = Infinity; for (const [p, rr] of probes) if (!pose.includes(p)) low = Math.min(low, p[1] - rr);
       if (Math.abs(low) < 1e-4) break;
       pos[1] -= low;
+    }
+    if (K.sol) {   // pose déjà posée sur le sol : le passage d'une pose à l'autre part d'un appui juste, sans retard ni à-coup
+      auSol(out.W, out.P, K.sol, K.mains, out.lim, out.lim, 0); out.J = joints(out.W, out.P);
+      for (const id of LIMBS) { if (id[0] === 'a' ? !K.mains : !K.sol.includes(id[1])) continue; const [, l, e] = LB[id]; const p = add(out.P[l], qRot(out.W[l], R.bones[e].t)); if (out.lim[id].kind === 'at') out.lim[id].tgt = p; if (id[0] === 'l') out.P[e] = p; }
     }
     // Rotations de chaque os par rapport à son parent : c'est elles qu'on fait varier d'une pose à l'autre.
     for (const id of ['lL', 'lR']) { const m = out.lim[id]; if (m.free && out.P[LB[id][2]][1] < 0.135) { m.ik = true; m.kind = 'at'; m.tgt = out.P[LB[id][2]]; } }
     out.ql = out.W.map((q, i) => (R.bones[i].p >= 0 ? qNorm(qMul(qConj(out.W[R.bones[i].p]), q)) : q));
     return out;
+  }
+  /* Sol invisible, jamais dessiné. « sol: true » : pieds, genoux et mains ; « sol: 'pieds' » : seulement tibias et pieds posés sur le dessus,
+     le reste du corps garde sa hauteur et ses appuis. Règle : le pied, l'orteil ou la main qui passerait sous y = 0 reste dessus.
+     Jambe à genou : le tibia pivote sur le genou ; jambe ou bras d'appui : la cheville ou le poignet remonte et le genou ou le coude plie.
+     Le seuil est arrondi sur quelques millimètres : l'appui se pose et se lève sans à-coup. */
+  function auSol(W, P, sol, mains, A, Bp, t) {
+    const part = (id) => (mains ? 1 : (A[id].pose ? 1 - t : 0) + (Bp[id].pose ? t : 0));   // « pieds » : seulement dans les poses où le pied est couché (wl21 passe sur la pointe, puis à plat)
+    const R = RIG; const doux = (v) => (v + Math.hypot(v, 0.004)) / 2; const corps = (i) => qMul(W[i], qConj(R.bw[i].q));
+    for (const id of LIMBS) {
+      const arm = id[0] === 'a'; const [u, l, e, t] = LB[id]; if (arm ? !mains : !sol.includes(id[1])) continue;
+      const bas = () => {   // point le plus bas : [profondeur sous le sol, point]
+        if (arm) { const f = qRot(W[e], [0, 1, 0]); return [[P[e], 0.028], [add(P[e], mul(f, 0.085)), 0.02], [add(P[e], mul(f, 0.18)), 0.011]].map(([p, r]) => [r - p[1], p]).reduce((a, b) => (b[0] > a[0] ? b : a)); }
+        const a = corps(l), b = corps(e), c = add(P[e], qRot(b, PIVOT)), g = corps(t); let m = [-9];
+        for (const [w, v, o] of R.app[id]) { if (!mains && w < 0.6) continue; const p = o ? add(P[t], qRot(g, v)) : add(c, qRot(qSlerp(a, b, w), v)); if (-p[1] > m[0]) m = [-p[1], p]; } return m;
+      };
+      const orteils = () => { if (!arm) P[t] = add(P[e], qRot(W[e], R.bones[t].t)); };
+      const f = part(id); if (!f) continue;
+      if (!arm) { P[e] = add(P[e], mul(sub(qRot(corps(l), PIVOT), qRot(corps(e), PIVOT)), f)); orteils(); }
+      const v = bas()[0]; if (v < -0.1) continue;
+      const d = norm(sub(P[e], P[l])); const genou = arm ? 0 : 1 - sstep(0.4, 0.8, Math.abs(d[1])); let reste = doux(v) * f;
+      if (genou > 0) {
+        const but = v - reste * genou; const ax = norm(cross(d, [0, 1, 0]), [1, 0, 0]);
+        for (let k = 0; k < 5; k++) {
+          const [h, p] = bas(); const bras = Math.max(0.1, Math.hypot(p[0] - P[l][0], p[2] - P[l][2])); const q = qAxis(ax, (h - but) / bras);
+          P[e] = add(P[l], qRot(q, sub(P[e], P[l]))); for (const i of [l, e, t]) W[i] = qNorm(qMul(q, W[i])); orteils();
+        }
+        reste *= 1 - genou;
+      }
+      if (reste > 1e-5) {
+        const l1 = arm ? B.upper : B.thigh, l2 = len(sub(P[e], P[l])); const k = ik(P[u], add(P[e], [0, reste, 0]), l1, l2, sub(P[l], P[u]));
+        const q1 = qArc(norm(sub(P[l], P[u])), k.d1), q2 = qArc(norm(sub(P[e], P[l])), k.d2);
+        W[u] = qNorm(qMul(q1, W[u])); W[l] = qNorm(qMul(q2, W[l])); P[l] = add(P[u], mul(k.d1, l1)); P[e] = add(P[l], mul(k.d2, l2)); orteils();
+      }
+    }
   }
   /* Entre deux poses : chaque articulation tourne en douceur, puis les mains et les pieds posés
      quelque part sont ramenés exactement sur leur appui. Aucun seuil, donc aucun à-coup. */
@@ -465,7 +531,7 @@
           const wToes = toes != null ? qMul(qConj(W[e]), W[toes]) : null;
           W[u] = qNorm(qMul(q1, W[u])); W[l] = qNorm(qMul(q21, W[l]));
           // appui qui ne bouge pas : la main ou le pied garde son orientation dans l'espace ; sinon il suit le membre (pas de vrille)
-          W[e] = (a.kind === 'at' && b.kind === 'at' && len(sub(a.tgt, b.tgt)) < 0.03) ? qSlerp(A.W[e], Bp.W[e], t) : qNorm(qMul(q21, W[e]));
+          W[e] = (a.kind === 'at' && b.kind === 'at' && (len(sub(a.tgt, b.tgt)) < 0.03 || (a.pose && b.pose))) ? qSlerp(A.W[e], Bp.W[e], t) : qNorm(qMul(q21, W[e]));
           if (gp) { const hy = mul(gp.fing, -1); const hz = norm(perp(gp.palm, hy)); W[e] = qNorm(qMul(qMul(qBasis(cross(hy, hz), hy, hz), qConj(R.mb[e])), R.bw[e].q)); }
           P[l] = add(root, mul(k.d1, l1)); P[e] = add(P[l], mul(k.d2, l2));
           if (toes != null) { W[toes] = qNorm(qMul(W[e], wToes)); P[toes] = add(P[e], qRot(W[e], R.bones[toes].t)); }
@@ -474,7 +540,8 @@
         else { J['hip' + sfx] = P[u]; J['knee' + sfx] = P[l]; J['ankle' + sfx] = P[e]; }
       }
     }
-    return { W, P, J: joints(W, P), curl: A === Bp ? A.curl : [A.curl[0] + (Bp.curl[0] - A.curl[0]) * t, A.curl[1] + (Bp.curl[1] - A.curl[1]) * t], grip: { L: (t < 0.5 ? A : Bp).lim.aL.grip, R: (t < 0.5 ? A : Bp).lim.aR.grip } };
+    if (A.sol) auSol(W, P, A.sol, A.mains, A.lim, Bp.lim, t);
+    return { W, P, sol: A.sol, J: joints(W, P), curl: A === Bp ? A.curl : [A.curl[0] + (Bp.curl[0] - A.curl[0]) * t, A.curl[1] + (Bp.curl[1] - A.curl[1]) * t], grip: { L: (t < 0.5 ? A : Bp).lim.aL.grip, R: (t < 0.5 ? A : Bp).lim.aR.grip } };
   }
 
   /* ---------- exercices ---------- */
@@ -500,10 +567,11 @@
   function ready(ex) {
     if (ex.S) return;
     ex.K = {}; ex.S = {};
+    const cotes = ['L', 'R'].filter((s) => Object.values(ex.poses).some((p) => p['l' + s] && p['l' + s].foot >= 50)).join('');   // jambes posées sur le dessus du pied (exercices avec « sol »)
     for (const [k, v0] of Object.entries(ex.poses)) {
       let v = v0;
       if (ex.tendu != null) { v = Object.assign({}, v0); for (const id of ['aL', 'aR']) if (v[id] && v[id].tendu === undefined && !v[id].free) v[id] = Object.assign({}, v[id], { tendu: ex.tendu }); }
-      ex.K[k] = prep(v); ex.S[k] = solvePose(ex.K[k]);
+      ex.K[k] = prep(v); ex.K[k].sol = ex.sol ? cotes : ''; ex.K[k].mains = ex.sol === true; ex.S[k] = solvePose(ex.K[k]);
     }
     if (ex.interp) for (const S of Object.values(ex.S)) for (const id of ['aL', 'aR']) if (!S.lim[id].interp) S.lim[id].interp = ex.interp;   // mode de passage des bras pour tout l'exercice
   }
@@ -768,7 +836,7 @@
     const prop = program(gl, VS_PROP, FS_PROP, ['aP', 'aN'], ['uVP', 'uM', 'uOut', 'uCam', 'uBase', 'uL', 'uMode', 'uFlat']);
     const mesh = program(gl, VS_MESH, FS_MESH, ['aP', 'aN', 'aC'], ['uVP', 'uM', 'uLo', 'uSc', 'uOut', 'uCam', 'uL', 'uMode', 'uFlat', 'uTn']);
     const R = RIG; const buf = (target, data) => { const b = gl.createBuffer(); gl.bindBuffer(target, b); gl.bufferData(target, data, gl.STATIC_DRAW); return b; };
-    R.vb = { pos: buf(gl.ARRAY_BUFFER, R.pos), nrm: buf(gl.ARRAY_BUFFER, R.nrm), uv: buf(gl.ARRAY_BUFFER, R.uv), jnt: buf(gl.ARRAY_BUFFER, R.jnt), wgt: buf(gl.ARRAY_BUFFER, R.wgt), zone: buf(gl.ARRAY_BUFFER, R.zone), hand: buf(gl.ARRAY_BUFFER, R.hd), idx: buf(gl.ELEMENT_ARRAY_BUFFER, R.idx) };
+    R.vb = { pos: buf(gl.ARRAY_BUFFER, R.pos), nrm: buf(gl.ARRAY_BUFFER, R.nrm), uv: buf(gl.ARRAY_BUFFER, R.uv), jnt: buf(gl.ARRAY_BUFFER, R.jnt), wgt: buf(gl.ARRAY_BUFFER, R.wgt), wgt2: { L: buf(gl.ARRAY_BUFFER, R.wgt2.L), R: buf(gl.ARRAY_BUFFER, R.wgt2.R), LR: buf(gl.ARRAY_BUFFER, R.wgt2.LR) }, zone: buf(gl.ARRAY_BUFFER, R.zone), hand: buf(gl.ARRAY_BUFFER, R.hd), idx: buf(gl.ELEMENT_ARRAY_BUFFER, R.idx) };
     buildProps();
     for (const m of Object.values(M)) { m.vp = buf(gl.ARRAY_BUFFER, m.pos); m.vn = buf(gl.ARRAY_BUFFER, m.nrm); m.vi = buf(gl.ELEMENT_ARRAY_BUFFER, m.idx); }
     const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -820,7 +888,7 @@
     gl.bindBuffer(gl.ARRAY_BUFFER, vb.nrm); gl.vertexAttribPointer(1, 3, gl.BYTE, true, 4, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, vb.uv); gl.vertexAttribPointer(2, 2, gl.UNSIGNED_SHORT, true, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, vb.jnt); gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, false, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, vb.wgt); gl.vertexAttribPointer(4, 4, gl.UNSIGNED_BYTE, true, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vb.wgt2[s.sol] || vb.wgt); gl.vertexAttribPointer(4, 4, gl.UNSIGNED_BYTE, true, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, vb.zone); gl.vertexAttribPointer(5, 4, gl.UNSIGNED_BYTE, true, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, vb.hand); gl.vertexAttribPointer(6, 3, gl.UNSIGNED_BYTE, true, 4, 0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, vb.idx);

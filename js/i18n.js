@@ -1076,6 +1076,8 @@ window.WL_EN = {
  "Ajouté": "Added",
  "Ajouter": "Add",
  "Pour compléter": "To round it off",
+ "Touche un groupe pour voir les exercices proposés.": "Tap a group to see suggested exercises.",
+ "Tous les muscles de ce groupe ont été travaillés.": "Every muscle in this group was worked.",
  "Travaillé": "Worked",
  "Aucun autre exercice pour ce muscle.": "No other exercise for this muscle.",
  "Même muscle principal. Tes favoris d’abord.": "Same main muscle. Your favourites first.",

@@ -16,9 +16,10 @@
   const AH = 0.10;                    // hauteur de la cheville, pied à plat
   const HL = 0.065;                   // hauteur de la cheville, talon posé et orteils en l'air
   const sup = [-95, 0, 0];            // allongé sur le dos, tête vers -Z
-  const KN = (s, o) => Object.assign({ d: [s * 0.02, -1, 0], e: [0, -0.02, -1], foot: 76 }, o);          // jambe à genou, tibia au sol
+  const PIED = { foot: 54, toes: -20 };                                                                // dessus du pied posé au sol (exercice avec « sol » : le sol invisible arrête tibia et pied)
+  const KN = (s, o) => Object.assign({ d: [s * 0.02, -1, 0], e: [0, -0.12, -1], ...PIED }, o);          // jambe à genou, tibia au sol
   const HEEL = { toe: [0, 1, 0.16], up: [0, 0.16, -1] };                                                // jambe tendue au sol, orteils en l'air
-  const sitHeels = (s) => ({ d: [s * 0.07, -0.5, 0.87], e: [-s * 0.02, -0.02, -1], foot: 80 });        // assis sur les talons
+  const sitHeels = (s) => ({ d: [s * 0.07, -0.5, 0.87], e: [-s * 0.02, -0.12, -1], ...PIED });        // assis sur les talons
   const m2 = (k, v) => ({ [k + 'L']: v, [k + 'R']: v });
   const mus = (...parts) => Object.assign({}, ...parts);
   const hang = (s) => ({ db: [s * 0.13, -1, 0.04], eb: [s * 0.08, -1, 0.14] });
@@ -221,24 +222,24 @@
   })];
   WL3D.define([
     /* ------------------------- Étirements : bas du corps ------------------------- */
-    { id: 'wl01', name: 'Quadriceps assis', en: "Seated quad stretch", leaf: 'quadriceps', p: 'quadriceps', s: ['psoas'], side: true,
+    { id: 'wl01', sol: 'pieds', name: 'Quadriceps assis', en: "Seated quad stretch", leaf: 'quadriceps', p: 'quadriceps', s: ['psoas'], side: true,
       mus: { quadR: 1, psoasR: 2, tflR: 2 }, cam: { yaw: 40, pitch: 20 },
       poses: {
         a: { pelvis: [0, 0.12, 0], rot: [-4, 0, 0], spine: [8, 0, 0],
-          lL: { d: [0.22, -0.03, 1], foot: HEEL }, lR: { d: [-0.42, -0.14, 1], e: [-0.2, -0.02, -1], foot: 60 },
+          lL: { d: [0.22, -0.03, 1], foot: HEEL }, lR: { d: [-0.42, -0.14, 1], e: [-0.2, -0.02, -1], ...PIED },
           aL: { at: [0.29, 0.03, -0.30], hdir: [0.5, 0, -1], p: [0.3, 0.3, -1] }, aR: { at: [-0.21, 0.03, -0.40], hdir: [-0.3, 0, -1], p: [-0.3, 0.3, -1] } },
         b: { pelvis: [0, 0.12, 0], rot: [-36, 0, 0], spine: [-4, 0, 0], neck: [18, 0, 0],
-          lL: { d: [0.22, -0.03, 1], foot: HEEL }, lR: { d: [-0.42, -0.14, 1], e: [-0.2, -0.02, -1], foot: 60 },
+          lL: { d: [0.22, -0.03, 1], foot: HEEL }, lR: { d: [-0.42, -0.14, 1], e: [-0.2, -0.02, -1], ...PIED },
           aL: { at: [0.27, 0.03, -0.54], hdir: [0.5, 0, -1], p: [0.2, 0.3, -1] }, aR: { at: [-0.25, 0.03, -0.56], hdir: [-0.3, 0, -1], p: [-0.2, 0.3, -1] } },
       },
       seq: [['a', 0.7, 1.4], ['b', 2.2, 1.4]] },
 
-    { id: 'wl02', name: 'Ischio unilat assis', en: "Seated single-leg hamstring stretch", leaf: 'fessiers-ischios', p: 'hamstrings', s: ['calves', 'glutes'], side: true,
+    { id: 'wl02', sol: 'pieds', name: 'Ischio unilat assis', en: "Seated single-leg hamstring stretch", leaf: 'fessiers-ischios', p: 'hamstrings', s: ['calves', 'glutes'], side: true,
       mus: { hamL: 1, grandAddL: 2, calfL: 2, gluteL: 2 }, cam: { yaw: 100, pitch: 5 },
       poses: {
         a: { pelvis: [0, 0.46, 0], lR: KN(-1), lL: flatF(0.11, 0.45), aL: hang(1), aR: hang(-1) },
         b: { pelvis: [0, 0.27, -0.33], rot: [38, 0, 0], spine: [26, 0, 0], neck: [-12, 0, 0],
-          lR: { d: [-0.02, -0.245, 0.34], e: [0, -0.02, -1], foot: 80 }, lL: { at: [0.11, HL, 0.47], foot: HEEL },
+          lR: { d: [-0.02, -0.245, 0.34], e: [0, -0.12, -1], ...PIED }, lL: { at: [0.11, HL, 0.47], foot: HEEL },
           aL: { at: [0.34, 0.03, 0.22], p: [1, 0.3, -0.5] }, aR: { at: [-0.13, 0.03, 0.22], p: [-1, 0.3, -0.5] } },
       },
       seq: [['a', 0.7, 1.5], ['b', 2.2, 1.5]] },
@@ -267,7 +268,7 @@
       },
       seq: [['a', 0.9, 1.6], ['b', 2.2, 1.6]] },
 
-    { id: 'wl05', name: 'Psoas fente + inclinaison', en: "Lunge psoas stretch with side bend", leaf: 'quadriceps', p: 'psoas', s: ['quadriceps', 'obliques', 'lats'], side: true,
+    { id: 'wl05', sol: 'pieds', name: 'Psoas fente + inclinaison', en: "Lunge psoas stretch with side bend", leaf: 'quadriceps', p: 'psoas', s: ['quadriceps', 'obliques', 'lats'], side: true,
       mus: { psoasL: 1, droitFemL: 2, oblL: 2, latL: 2 }, cam: { yaw: 20, pitch: 5 },
       poses: {
         a: { pelvis: [0, 0.46, 0], lL: KN(1), lR: flatF(-0.11, 0.58),
@@ -314,7 +315,7 @@
       seq: [['a', 0.7, 1.3], ['b', 2.2, 1.3]] },
 
     /* ------------------------- Étirements : haut du corps ------------------------- */
-    { id: 'wl09', name: 'Rotateurs épaule', en: "Shoulder rotator stretch", leaf: 'epaules', p: 'rotator cuff', s: ['shoulders'], side: true,
+    { id: 'wl09', sol: 'pieds', name: 'Rotateurs épaule', en: "Shoulder rotator stretch", leaf: 'epaules', p: 'rotator cuff', s: ['shoulders'], side: true,
       mus: { infraR: 1, supraR: 2 }, cam: { yaw: -40, pitch: 20 },
       props: [{ type: 'stick', a: 'handR', b: 'handL', ext: [0.42, 0.30] }],
       poses: {
@@ -325,7 +326,7 @@
       },
       seq: [['a', 0.7, 1.4], ['b', 2.2, 1.4]] },
 
-    { id: 'wl10', name: 'Deltoïde post 4 pattes', en: "Quadruped rear delt stretch", leaf: 'epaules', p: 'rear delts', s: ['rhomboids', 'traps'], side: true,
+    { id: 'wl10', sol: 'pieds', name: 'Deltoïde post 4 pattes', en: "Quadruped rear delt stretch", leaf: 'epaules', p: 'rear delts', s: ['rhomboids', 'traps'], side: true,
       mus: { deltPR: 1, rhombR: 2, trapMoyR: 2 }, cam: { yaw: -100, pitch: 5 },
       poses: {
         a: { pelvis: [0, 0.46, 0], rot: [79, 0, 0], neck: [-12, 0, 0], lL: KN(1), lR: KN(-1),
@@ -336,7 +337,7 @@
       },
       seq: [['a', 0.7, 1.5], ['b', 2.2, 1.5]] },
 
-    { id: 'wl11', name: 'Pec élastique', en: "Band chest stretch", leaf: 'pectoraux', p: 'chest', s: ['shoulders', 'biceps'], side: true,
+    { id: 'wl11', sol: 'pieds', name: 'Pec élastique', en: "Band chest stretch", leaf: 'pectoraux', p: 'chest', s: ['shoulders', 'biceps'], side: true,
       mus: { pecR: 1, deltAR: 2, bicepsR: 2 }, cam: { yaw: 20, pitch: 5 },
       props: [{ type: 'post', a: [-1.08, 0, -0.95], b: [-1.08, 1.95, -0.95] }, { type: 'band', a: [-1.08, 1.88, -0.95], b: 'handR' }],
       poses: {
@@ -348,7 +349,7 @@
       },
       seq: [['a', 0.7, 1.4], ['b', 2.2, 1.4]] },
 
-    { id: 'wl12', name: 'Grand dorsal caisse', en: "Lat stretch on a box", leaf: 'dos', p: 'lats', s: ['triceps', 'shoulders'],
+    { id: 'wl12', sol: 'pieds', name: 'Grand dorsal caisse', en: "Lat stretch on a box", leaf: 'dos', p: 'lats', s: ['triceps', 'shoulders'],
       mus: mus(m2('lat', 1), m2('grandRond', 2), m2('triLong', 2)), cam: { yaw: 75, pitch: 12 },
       props: [{ type: 'box', pos: [0, 0, 1.05], size: [0.55, 0.5, 0.4] }],
       poses: {
@@ -360,7 +361,7 @@
       },
       seq: [['a', 0.7, 1.5], ['b', 2.2, 1.5]] },
 
-    { id: 'wl13', name: 'Trapèzes', en: "Trap stretch", leaf: 'dos', p: 'traps', s: ['neck'], side: true,
+    { id: 'wl13', sol: 'pieds', name: 'Trapèzes', en: "Trap stretch", leaf: 'dos', p: 'traps', s: ['neck'], side: true,
       mus: { trapSupR: 1, neckR: 2 }, cam: { yaw: -180, pitch: 20 },
       poses: {
         a: { pelvis: [0, 0.24, 0], lL: sitHeels(1), lR: sitHeels(-1),
@@ -370,43 +371,43 @@
       },
       seq: [['a', 0.7, 1.3], ['b', 2.2, 1.3]] },
 
-    { id: 'wl14', name: 'Phoque', en: "Seal stretch", leaf: 'abdos', p: 'abdominals', s: ['psoas', 'obliques'],
+    { id: 'wl14', sol: 'pieds', name: 'Phoque', en: "Seal stretch", leaf: 'abdos', p: 'abdominals', s: ['psoas', 'obliques'],
       mus: mus(m2('abs', 1), m2('psoas', 2), m2('obl', 2)), cam: { yaw: 35, pitch: 10 },
       poses: {
         a: { pelvis: [0, 0.1, 0], rot: [92, 0, 0], neck: [-18, 0, 0],
-          lL: { d: [0.04, -0.02, -1], foot: 80 }, lR: { d: [-0.04, -0.02, -1], foot: 80 },
+          lL: { d: [0.04, -0.10, -1], e: [0.04, -0.12, -1], ...PIED }, lR: { d: [-0.04, -0.10, -1], e: [-0.04, -0.12, -1], ...PIED },
           aL: { at: [0.25, 0.03, 0.45], p: [0.5, 1, -0.6] }, aR: { at: [-0.25, 0.03, 0.45], p: [-0.5, 1, -0.6] } },
         b: { pelvis: [0, 0.1, 0], rot: [74, 0, 0], lumbar: [-36, 0, 0], chest: [-30, 0, 0], neck: [-6, 0, 0],
-          lL: { d: [0.04, -0.02, -1], foot: 80 }, lR: { d: [-0.04, -0.02, -1], foot: 80 },
+          lL: { d: [0.04, -0.10, -1], e: [0.04, -0.12, -1], ...PIED }, lR: { d: [-0.04, -0.10, -1], e: [-0.04, -0.12, -1], ...PIED },
           aL: { at: [0.25, 0.03, 0.45], p: [0.3, 0.2, -1] }, aR: { at: [-0.25, 0.03, 0.45], p: [-0.3, 0.2, -1] } },
       },
       seq: [['a', 0.7, 1.5], ['b', 2.2, 1.5]] },
 
-    { id: 'wl15', name: 'Prière', en: "Child's pose", leaf: 'dos', p: 'lats', s: ['lower back', 'shoulders'], dup: ['Childs_Pose'],
+    { id: 'wl15', sol: 'pieds', name: 'Prière', en: "Child's pose", leaf: 'dos', p: 'lats', s: ['lower back', 'shoulders'], dup: ['Childs_Pose'],
       mus: mus(m2('lat', 1), m2('grandRond', 2), m2('triLong', 2), m2('low', 2)), cam: { yaw: 140, pitch: 35 },
       poses: {
         a: { pelvis: [0, 0.46, 0], rot: [76, 0, 0], neck: [-12, 0, 0], lL: KN(1, { d: [0.10, -1, 0] }), lR: KN(-1, { d: [-0.10, -1, 0] }),
           aL: { at: [0.19, 0.03, 0.60], p: [0.3, 0.3, -1] }, aR: { at: [-0.19, 0.03, 0.60], p: [-0.3, 0.3, -1] } },
         b: { pelvis: [0, 0.22, -0.37], rot: [68, 0, 0], lumbar: [15, 0, 0], chest: [12, 0, 0], neck: [6, 0, 0],
-          lL: { d: [0.13, -0.19, 0.38], e: [-0.05, -0.02, -1], foot: 80 }, lR: { d: [-0.13, -0.19, 0.38], e: [0.05, -0.02, -1], foot: 80 },
+          lL: { d: [0.13, -0.19, 0.38], e: [-0.05, -0.12, -1], ...PIED }, lR: { d: [-0.13, -0.19, 0.38], e: [0.05, -0.12, -1], ...PIED },
           aL: { at: [0.19, 0.03, 0.60], p: [0.3, 1, 0] }, aR: { at: [-0.19, 0.03, 0.60], p: [-0.3, 1, 0] } },
       },
       seq: [['a', 0.7, 1.5], ['b', 2.2, 1.5]] },
 
-    { id: 'wl16', name: 'Prière latérale', en: "Side child's pose", leaf: 'dos', p: 'lats', s: ['obliques', 'lower back'], side: true,
+    { id: 'wl16', sol: 'pieds', name: 'Prière latérale', en: "Side child's pose", leaf: 'dos', p: 'lats', s: ['obliques', 'lower back'], side: true,
       mus: { latR: 1, grandRondR: 2, oblR: 2, lowR: 2 }, cam: { yaw: -120, pitch: 35 },
       poses: {
         a: { pelvis: [0, 0.22, -0.37], rot: [68, 0, 0], lumbar: [15, 0, 0], chest: [12, 0, 0], neck: [6, 0, 0],
-          lL: { d: [0.22, -0.19, 0.36], e: [-0.07, -0.02, -1], foot: 80 }, lR: { d: [-0.22, -0.19, 0.36], e: [0.07, -0.02, -1], foot: 80 },
+          lL: { d: [0.22, -0.19, 0.36], e: [-0.07, -0.12, -1], ...PIED }, lR: { d: [-0.22, -0.19, 0.36], e: [0.07, -0.12, -1], ...PIED },
           aL: { at: [0.19, 0.03, 0.60], p: [0.3, 1, 0] }, aR: { at: [-0.19, 0.03, 0.60], p: [-0.3, 1, 0] } },
         b: { pelvis: [0, 0.22, -0.37], rot: [68, 0, 0], lumbar: [15, 14, 0], chest: [12, 18, 0], neck: [6, 0, 0],
-          lL: { d: [0.22, -0.19, 0.36], e: [-0.07, -0.02, -1], foot: 80 }, lR: { d: [-0.22, -0.19, 0.36], e: [0.07, -0.02, -1], foot: 80 },
+          lL: { d: [0.22, -0.19, 0.36], e: [-0.07, -0.12, -1], ...PIED }, lR: { d: [-0.22, -0.19, 0.36], e: [0.07, -0.12, -1], ...PIED },
           aL: { at: [0.55, 0.03, 0.36], hdir: [0.5, 0, 1], p: [0.3, 1, 0] }, aR: { at: [0.36, 0.03, 0.54], hdir: [0.5, 0, 1], p: [-0.3, 1, 0] } },
       },
       seq: [['a', 0.7, 1.5], ['b', 2.2, 1.5]] },
 
     /* ------------------------- Mobilité : bas du corps ------------------------- */
-    { id: 'wl17', name: 'Cheville dynamique en fente', en: "Dynamic ankle mobility in a lunge", leaf: 'mollets', p: 'calves', s: [], side: true,
+    { id: 'wl17', sol: 'pieds', name: 'Cheville dynamique en fente', en: "Dynamic ankle mobility in a lunge", leaf: 'mollets', p: 'calves', s: [], side: true,
       mus: { soleusR: 1, gastroMedR: 2, gastroLatR: 2 }, cam: { yaw: -140, pitch: 5 },
       poses: {
         a: { pelvis: [0, 0.46, 0], rot: [6, 0, 0], lL: KN(1), lR: flatF(-0.11, 0.40),
@@ -441,7 +442,7 @@
       },
       seq: [['a', 0.15, 0.9], ['b', 0.25, 0.8], ['c', 0.15, 0.8]] },
 
-    { id: 'wl20', name: 'Hanche et adducteur unilat', en: "Single-side hip and adductor stretch", leaf: 'abducteurs', p: 'adductors', s: ['hamstrings', 'glutes'], side: true,
+    { id: 'wl20', sol: 'pieds', name: 'Hanche et adducteur unilat', en: "Single-side hip and adductor stretch", leaf: 'abducteurs', p: 'adductors', s: ['hamstrings', 'glutes'], side: true,
       mus: { addL: 1, hamL: 2 }, cam: { yaw: -20, pitch: 5 },
       poses: {
         a: { pelvis: [0, 0.46, 0], lR: KN(-1), lL: { at: [0.82, AH, 0.04], p: [0.2, 0.6, 1], foot: 'flat', toe: [0.2, 0, 1] }, aL: hip(1), aR: hip(-1) },
@@ -450,7 +451,7 @@
       },
       seq: [['a', 0.35, 1.1], ['b', 0.6, 1.1]] },
 
-    { id: 'wl21', name: 'Chaîne post position chien', en: "Posterior chain stretch in down dog", leaf: 'fessiers-ischios', p: 'hamstrings', s: ['calves', 'lats', 'shoulders'],
+    { id: 'wl21', sol: 'pieds', name: 'Chaîne post position chien', en: "Posterior chain stretch in down dog", leaf: 'fessiers-ischios', p: 'hamstrings', s: ['calves', 'lats', 'shoulders'],
       mus: mus(m2('ham', 1), m2('gastroMed', 1), m2('gastroLat', 1), m2('soleus', 2), m2('lat', 2), m2('grandRond', 2)), cam: { yaw: -140, pitch: 15 },
       poses: {
         a: { pelvis: [0, 0.46, 0], rot: [118, 0, 0], chest: [-14, 0, 0], neck: [6, 0, 0],
@@ -466,7 +467,7 @@
       seq: [['a', 0.6, 1.3], ['b', 0.5, 1.1], ['c', 1.2, 1.1], ['b', 0.3, 1.3]] },
 
     /* ------------------------- Mobilité : haut du corps ------------------------- */
-    { id: 'wl22', name: 'T spine 4 pattes', en: "Quadruped T-spine rotation", leaf: 'dos', p: 'rhomboids', s: ['obliques', 'chest'], side: true,
+    { id: 'wl22', sol: 'pieds', name: 'T spine 4 pattes', en: "Quadruped T-spine rotation", leaf: 'dos', p: 'rhomboids', s: ['obliques', 'chest'], side: true,
       mus: mus(m2('rhomb', 1), m2('obl', 2), m2('pec', 2)), cam: { yaw: 80, pitch: 35 },
       poses: {
         a: { pelvis: [0, 0.46, 0], rot: [82, 0, 0], lumbar: [4, 0, 8], chest: [6, 0, 24], neck: [0, 0, 10], lL: KN(1), lR: KN(-1),
@@ -476,7 +477,7 @@
       },
       seq: [['a', 0.35, 1.2], ['b', 0.6, 1.2]] },
 
-    { id: 'wl23', name: 'Grand dorsal/triceps avec barre', en: "Lat and triceps stretch with a bar", leaf: 'dos', p: 'lats', s: ['triceps', 'rhomboids'],
+    { id: 'wl23', sol: 'pieds', name: 'Grand dorsal/triceps avec barre', en: "Lat and triceps stretch with a bar", leaf: 'dos', p: 'lats', s: ['triceps', 'rhomboids'],
       mus: mus(m2('lat', 1), m2('triLong', 1), m2('grandRond', 2)), cam: { yaw: 66, pitch: 12 },
       props: [{ type: 'box', pos: [0, 0, 0.75], size: [0.5, 0.62, 0.4] }, { type: 'stick', a: 'handR', b: 'handL', ext: [0.28, 0.28] }],
       poses: {
@@ -487,14 +488,14 @@
       },
       seq: [['a', 0.5, 1.5], ['b', 1.0, 1.5]] },
 
-    { id: 'wl24', name: 'Papillon', en: "Butterfly stretch", leaf: 'epaules', p: 'rear delts', s: ['shoulders', 'rhomboids', 'traps'],
+    { id: 'wl24', sol: 'pieds', name: 'Papillon', en: "Butterfly stretch", leaf: 'epaules', p: 'rear delts', s: ['shoulders', 'rhomboids', 'traps'],
       mus: mus(m2('deltP', 1), m2('deltM', 2), m2('rhomb', 2), m2('trapMoy', 2)), cam: { yaw: 0, pitch: 55 },
       poses: {
-        a: { pelvis: [0, 0.1, 0], rot: [92, 0, 0], neck: [-6, 0, 0], lL: { d: [0.05, -0.02, -1], foot: 80 }, lR: { d: [-0.05, -0.02, -1], foot: 80 },
+        a: { pelvis: [0, 0.1, 0], rot: [92, 0, 0], neck: [-6, 0, 0], lL: { d: [0.05, -0.10, -1], e: [0.05, -0.12, -1], ...PIED }, lR: { d: [-0.05, -0.10, -1], e: [-0.05, -0.12, -1], ...PIED },
           aL: { atb: [0.20, -0.22, -0.20], pb: [1, 0, -0.5], hand: { db: [-0.8, -0.6, 0], nb: [0, 0, -1] } }, aR: { atb: [-0.20, -0.22, -0.20], pb: [-1, 0, -0.5], hand: { db: [0.8, -0.6, 0], nb: [0, 0, -1] } } },
-        b: { pelvis: [0, 0.1, 0], rot: [92, 0, 0], neck: [-6, 0, 0], lL: { d: [0.05, -0.02, -1], foot: 80 }, lR: { d: [-0.05, -0.02, -1], foot: 80 },
+        b: { pelvis: [0, 0.1, 0], rot: [92, 0, 0], neck: [-6, 0, 0], lL: { d: [0.05, -0.10, -1], e: [0.05, -0.12, -1], ...PIED }, lR: { d: [-0.05, -0.10, -1], e: [-0.05, -0.12, -1], ...PIED },
           aL: { d: [1, 0.10, 0.05], p: [0, 1, 0], pron: 0 }, aR: { d: [-1, 0.10, 0.05], p: [0, 1, 0], pron: 0 } },
-        c: { pelvis: [0, 0.1, 0], rot: [92, 0, 0], neck: [-6, 0, 0], lL: { d: [0.05, -0.02, -1], foot: 80 }, lR: { d: [-0.05, -0.02, -1], foot: 80 },
+        c: { pelvis: [0, 0.1, 0], rot: [92, 0, 0], neck: [-6, 0, 0], lL: { d: [0.05, -0.10, -1], e: [0.05, -0.12, -1], ...PIED }, lR: { d: [-0.05, -0.10, -1], e: [-0.05, -0.12, -1], ...PIED },
           aL: { d: [0.30, 0.12, 1], p: [0, 1, 0], pron: 0 }, aR: { d: [-0.30, 0.12, 1], p: [0, 1, 0], pron: 0 } },
       },
       seq: [['a', 0.3, 1.0], ['b', 0.15, 0.9], ['c', 0.4, 0.9], ['b', 0.15, 1.0]] },
@@ -511,7 +512,7 @@
       },
       seq: [['a', 0.3, 0.55], ['b', 0, 0.5], ['c', 0.35, 0.65], ['b', 0, 0.6]] },
 
-    { id: 'wl26', name: 'Dos rond/dos creux', en: "Cat-cow", leaf: 'dos', p: 'lower back', s: ['rhomboids', 'abdominals'], dup: ['Cat_Stretch'],
+    { id: 'wl26', sol: 'pieds', name: 'Dos rond/dos creux', en: "Cat-cow", leaf: 'dos', p: 'lower back', s: ['rhomboids', 'abdominals'], dup: ['Cat_Stretch'],
       mus: mus(m2('low', 1), m2('rhomb', 2), m2('abs', 2)), cam: { yaw: 150, pitch: 35 },
       poses: {
         a: { pelvis: [0, 0.46, 0], rot: [53, 0, 0], lumbar: [28, 0, 0], chest: [28, 0, 0], neck: [32, 0, 0], lL: KN(1), lR: KN(-1),

@@ -2024,6 +2024,14 @@ button.mchip::after { content: ''; position: absolute; inset: -9px 0; }
 .rv-bt i { display: block; height: 100%; border-radius: 4px; background: var(--lav); }
 .rv-bar.ok .rv-bt i { background: var(--acc); }
 .rv-bar.ok .rv-bl em { color: var(--acc); }
+.rv-fold > summary { list-style: none; display: flex; align-items: center; gap: 10px; min-height: 48px; cursor: pointer; }
+.rv-fold > summary::-webkit-details-marker { display: none; }
+.rv-fold > summary > .rv-bar, .rv-fold > summary > .rv-h { flex: 1; min-width: 0; }
+.rv-fold > summary > .ic { flex: none; width: 20px; height: 20px; color: var(--muted); transition: transform .15s; }
+.rv-fold[open] > summary > .ic { transform: rotate(180deg); }
+.rv-in { padding: 0 0 12px; }
+.rv-done { margin: 12px 0; }
+.rv-done > summary > .rv-h { margin: 0 4px; }
 .rv-ex { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 6px 0; border-top: 1px solid var(--line); }
 .rv-ex .thumb { flex: none; width: 52px; height: 52px; border-radius: 12px; }
 .rv-t { flex: 1; min-width: 0; display: grid; gap: 2px; }
@@ -2044,4 +2052,4 @@ button.mchip::after { content: ''; position: absolute; inset: -9px 0; }
 .rv-foot { position: sticky; bottom: 0; padding: 12px 0 4px; background: var(--card); }
 .bsheet.rv > .btn.ghost.wide { margin-top: 12px; }
 .btn.rv-open .ic { color: var(--lav); }
-@media (prefers-reduced-motion: reduce) { .rv-add { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .rv-add, .rv-fold > summary > .ic { transition: none; } }

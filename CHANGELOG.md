@@ -1,5 +1,22 @@
 # WorkLog : historique des versions
 
+## 0.20.0
+**28 nouveaux exercices en 3D**
+- Dos : traction en supination, tirage nuque, tirage à la poignée en V, tirage horizontal prise large, rowing buste penché à la barre et aux haltères, soulevé de terre sumo.
+- Bras à la poulie : curl à un bras, curl au-dessus de la tête, extension des triceps en prise inversée et au-dessus de la tête à la corde.
+- Épaules et trapèzes : élévation latérale buste penché à la poulie, tirage menton (prise normale et prise large), haussement d’épaules à la barre, aux haltères et à la Smith machine.
+- Cuisses : fente à la barre et aux haltères, squat aux haltères, squat plié, squat pieds écartés, good morning.
+- Hanches et fessiers : extension, adduction et leg curl debout à la poulie basse, kickback au sol, abduction au sol.
+
+**Exercices 3D corrigés**
+- Les poids des machines bougent maintenant avec le mouvement.
+- Soulevé de terre roumain, à la barre et aux haltères : les jambes restent presque tendues du début à la fin.
+- Dans les exercices et les étirements à genoux, les pieds sont posés correctement au sol.
+
+**Bilan de la semaine plus clair**
+- Avec « Tout le corps », tu vois seulement les séries de chaque groupe. Touche un groupe, par exemple le cou, pour voir les exercices proposés.
+- La liste « Travaillé » est fermée à l’ouverture. Touche-la pour l’ouvrir ou la refermer.
+
 ## 0.19.0
 **24 nouveaux exercices en 3D**
 - Abdos : crunch au sol, jambes sur un banc ou à la poulie haute, relevés de buste (au sol, au banc incliné, à l’espalier, en suspension), relevés de jambes et de genoux, rotation avec bâton, flexions sur le côté.

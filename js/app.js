@@ -14,7 +14,7 @@
   const BACKUP_KEY = 'worklog.backup.v1';
   const ARCHIVE_KEY = 'worklog.archive.v1';
   const DATA_V = 2;
-  const APP_VERSION = '0.19.0';
+  const APP_VERSION = '0.20.0';
   const SYNC_KEY = 'worklog.sync.v1';   // connexion au NAS : jeton et suivi, gardés sur ce téléphone uniquement
   const LANG_KEY = 'worklog.lang';
   const NS = 'http://www.w3.org/2000/svg';
@@ -3232,8 +3232,23 @@
         go('plan', p.id);
         toast(T('Vérifie la séance, choisis « Quand ? » puis touche « Valider »'));
       });
+      // Muscles oubliés, chacun suivi de ses exercices à ajouter.
+      function sugRows(sug) {
+        const out = [];
+        for (const [k, exs, sec] of sug) {
+          out.push(mBtn(k, 'rv-por', h('i', { class: 'rv-sw l0', 'aria-hidden': 'true' }), h('span', { text: name(k) }), sec ? h('em', { text: T('en secondaire') }) : null));
+          if (!exs.length) out.push(h('p', { class: 'rv-note', text: T('Aucun exercice de la bibliothèque ne le travaille.') }));
+          for (const ex of exs) {
+            const btn = h('button', { type: 'button', class: 'rv-add', onclick: () => toggle(ex, btn) });
+            paintBtn(btn, past ? chosen.has(ex.id) : inDay(ex.id), ex);
+            out.push(h('div', { class: 'rv-ex' }, thumb(ex), h('span', { class: 'rv-t' }, h('b', { text: dn(ex) }), h('small', { text: eqLabel(eqOf(ex)) })), btn));
+          }
+        }
+        return out;
+      }
       let first = true;
       function paint() {
+        const all = period && !rvWant.length;   // 0.20.0 : « Tout le corps » reste court, les exercices proposés se déplient par groupe
         const rg = period ? rvRange(rvPer) : null;
         const ents = period ? S.entries.filter((e) => { const k = dayKey(e.ts); return k >= rg.from && k <= rg.to; }) : dayEntries(key);
         rv = reviewOf(ents, period ? (rvWant.length ? rvWant : rvTops()) : null);
@@ -3263,32 +3278,31 @@
           const goal = Math.round(rg.days / 7 * 10);
           body.append(h('h3', { class: 'rv-h', text: T('Séries par groupe') }),
             h('p', { class: 'rv-note', text: T('Repère : 10 séries par semaine et par muscle, soit {0} sur la période. Secondaire = ½ série.', goal) }),
+            all ? h('p', { class: 'rv-note', text: T('Touche un groupe pour voir les exercices proposés.') }) : '',
             ...rv.tops.map((t) => {
               const n = rv.sets[t] || 0;
-              return h('div', { class: 'rv-bar' + (n >= goal ? ' ok' : '') },
-                h('span', { class: 'rv-bl' }, h('b', { text: TREE.find((x) => x.id === t).label }), h('em', { text: fmtNum(n) + ' / ' + goal })),
-                h('span', { class: 'rv-bt', 'aria-hidden': 'true' }, h('i', { style: { width: Math.min(100, n / goal * 100) + '%' } })));
+              const bar = [h('span', { class: 'rv-bl' }, h('b', { text: TREE.find((x) => x.id === t).label }), h('em', { text: fmtNum(n) + ' / ' + goal })),
+                h('span', { class: 'rv-bt', 'aria-hidden': 'true' }, h('i', { style: { width: Math.min(100, n / goal * 100) + '%' } }))];
+              const ok = n >= goal ? ' ok' : '';
+              if (!all) return h('div', { class: 'rv-bar' + ok }, ...bar);
+              const d = h('details', { class: 'rv-fold' }, h('summary', {}, h('span', { class: 'rv-bar' + ok }, ...bar), icon('down')));
+              d.addEventListener('toggle', () => {   // même liste que le groupe choisi en haut, remplie à la première ouverture
+                if (!d.open || d.children.length > 1) return;
+                const sug = reviewOf(ents, [t]).sug;
+                d.append(h('div', { class: 'rv-in' }, ...(sug.length ? sugRows(sug) : [h('p', { class: 'rv-note', text: T('Tous les muscles de ce groupe ont été travaillés.') })])));
+              });
+              return d;
             }));
         }
-        body.append(rv.miss.length
+        if (!all) body.append(rv.miss.length
           ? h('p', { class: 'rv-hl' }, h('b', { text: plural(rv.miss.length, 'muscle pas travaillé', 'muscles pas travaillés') }),
             ' · ' + (rv.sug.some((x) => x[1].length) ? T('exercices proposés plus bas') : T('aucun exercice à proposer')))
           : h('div', { class: 'rv-hl ok' }, icon('check'), h('span', {}, h('b', { text: period ? T('Tous les muscles choisis ont été travaillés') : T('Tous les muscles de la séance ont été travaillés') }),
             h('p', { text: T('{0} en principal, {1} en secondaire.', plural(rv.p.length, 'portion', 'portions'), rv.s.length) }))));
-        if (rv.sug.length) {
-          body.append(h('h3', { class: 'rv-h', text: T('Pour compléter') }));
-          for (const [k, exs, sec] of rv.sug) {
-            body.append(mBtn(k, 'rv-por', h('i', { class: 'rv-sw l0', 'aria-hidden': 'true' }), h('span', { text: name(k) }), sec ? h('em', { text: T('en secondaire') }) : null));
-            if (!exs.length) body.append(h('p', { class: 'rv-note', text: T('Aucun exercice de la bibliothèque ne le travaille.') }));
-            for (const ex of exs) {
-              const btn = h('button', { type: 'button', class: 'rv-add', onclick: () => toggle(ex, btn) });
-              paintBtn(btn, past ? chosen.has(ex.id) : inDay(ex.id), ex);
-              body.append(h('div', { class: 'rv-ex' }, thumb(ex), h('span', { class: 'rv-t' }, h('b', { text: dn(ex) }), h('small', { text: eqLabel(eqOf(ex)) })), btn));
-            }
-          }
-        }
-        body.append(h('h3', { class: 'rv-h', text: T('Travaillé') }),
-          ...rv.p.concat(rv.s).map((k) => mBtn(k, 'rv-row', h('i', { class: 'rv-sw l' + lvl[k], 'aria-hidden': 'true' }), h('span', { text: name(k) }), h('em', { text: LV[lvl[k]] }))));
+        if (!all && rv.sug.length) body.append(h('h3', { class: 'rv-h', text: T('Pour compléter') }), ...sugRows(rv.sug));
+        const worked = rv.p.concat(rv.s).map((k) => mBtn(k, 'rv-row', h('i', { class: 'rv-sw l' + lvl[k], 'aria-hidden': 'true' }), h('span', { text: name(k) }), h('em', { text: LV[lvl[k]] })));
+        const wh = h('h3', { class: 'rv-h', text: T('Travaillé') });
+        body.append(...(all ? [h('details', { class: 'rv-fold rv-done' }, h('summary', {}, wh, icon('down')), ...worked)] : [wh, ...worked]));
       }
       paint();
     });

@@ -27,6 +27,7 @@
   const AH = 0.10;                                   // hauteur de la cheville, pied à plat
   const flatF = (x, z, o) => Object.assign({ at: [x, AH, z], foot: 'flat' }, o);
   const KN = (s, o) => Object.assign({ d: [s * 0.02, -1, 0], e: [0, -0.02, -1], foot: 76 }, o);   // genou au sol, tibia au sol
+  const KS = (s, o) => KN(s, Object.assign({ e: [0, -0.12, -1], foot: 54, toes: -20 }, o));   // pareil, dessus du pied posé à plat par le sol invisible (exercice avec « sol »)
   const m2 = (k, v) => ({ [k + 'L']: v, [k + 'R']: v });
   const mus = (...parts) => Object.assign({}, ...parts);
 
@@ -135,22 +136,40 @@
   });
   /* Élastique d'un point fixe à la main. */
   const bandTo = (sd, from) => fn((C) => { const h = C.hand(sd); return [cyl(h.grip, from, 0.009, BAR, { soft: true })]; });
+  /* Charge mobile des machines à pile (DECISIONS « Poids des machines ») : q(C, pr) donne la course de chaque charge (câble tiré, came), f(C, [h…]) dessine
+     la pile levée de h = course moins son minimum sur le cycle de l'exercice (pr.ex, posé après WL3D.define). */
+  const charge = (q, f) => { const pr = fn((C) => { const v = q(C, pr); pr.repos = pr.repos || repos(pr, q); return f(C, v.map((x, i) => Math.max(0, x - pr.repos[i]))); }, { charge: true }); return pr; };
+  const repos = (pr, q) => {
+    const D = WL3D._dbg, ex = pr.ex; let T = 0; for (const p of ex.seq) T += p[1] + p[2]; let m = null;
+    for (let k = 0; k < 72; k++) { const v = q(D.propCtx(D.blend(...D.timeline(ex, k / 72 * T / (ex.speed || 1)))), pr); m = m ? m.map((x, i) => Math.min(x, v[i])) : v; }
+    return m;
+  };
+  const autres = (C, pr) => pr.ex.props.filter((p) => p.type === 'fn' && !p.charge).flatMap((p) => p.f(C));   // pièces des autres accessoires de l'exercice (câbles, leviers)
+  /* Longueur du câble qui arrive à la poulie P (pièce `cyl` souple dont un bout est à moins de 15 cm de P), quelle que soit la prise : cableTo, corde, barre, sangle. Plusieurs câbles : la moyenne. */
+  const tire = (C, pr, P) => { const l = autres(C, pr).filter((c) => c.k === 'cyl' && c.soft && Math.min(len(sub(c.a, P)), len(sub(c.b, P))) < 0.15).map((c) => len(sub(c.b, c.a))); return l.length ? l.reduce((a, b) => a + b, 0) / l.length : 0; };
+  /* Câble enroulé par les pièces tournantes (ROTM) d'une machine à levier : g = { pièce: rayon de la came, signe = sens qui tire }. */
+  const came = (g) => (C, pr) => [autres(C, pr).reduce((h, q) => h + (q.k === 'mesh' && g[q.part] ? g[q.part] * Math.atan2(q.z[1] - q.x[2], q.z[2]) : 0), 0)];
+  /* Pile (pièce « pile ») de la machine m posée en c, échelle k ; brins : [x, haut de la tête de pile, haut du brin, z] dans le repère du modèle. */
+  const PILE = (m, c, q, brins, k = 1) => charge(q, (C, [h]) => [MESH(m, add(c, [0, h, 0]), { part: 'pile', s: k }),
+    ...brins.map(([x, y0, y1, z]) => cyl(add(c, [x * k, y0 * k + h, z * k]), add(c, [x * k, y1 * k, z * k]), 0.01, WLJ, { soft: true }))]);
   /* Machines à câble écrites pour WorkLog (Forma, 0.11.0) : chariot de la poulie modélisé à 1 m, monté à la hauteur hp de la poulie
      de l'exercice (course du rail limitée) ; le brin qui monte le long du rail est tiré ici, le dernier brin par cableTo. */
   const WLJ = [0.902, 1.0, 0.169], POULIE = [0.675, 0.627, 1.0], SOMBRE = [0.086, 0.086, 0.114];   // jaune des câbles des machines ; poulie violet clair et poignée sombre des câbles tirés (0.11.1)
-  /* Colonne de poulie (cadre + pile de poids), posée au sol ; poulie du chariot 8 cm devant le point (x, z). */
-  const tower = (x, z, h, o) => fn(() => {
-    const d = Math.abs(x) >= Math.abs(z) ? [-Math.sign(x), 0, 0] : [0, 0, -Math.sign(z) || -1];   // de la colonne vers le pratiquant
+  /* Colonne de poulie (cadre + pile de poids), posée au sol ; poulie du chariot 8 cm devant le point (x, z). La pile monte de la longueur de câble tirée (câble direct, sans mouflage). */
+  const tower = (x, z, h, o) => { const d = Math.abs(x) >= Math.abs(z) ? [-Math.sign(x), 0, 0] : [0, 0, -Math.sign(z) || -1];   // de la colonne vers le pratiquant
+    return charge((C, pr) => [tire(C, pr, add([x, (o && o.hp) || 1, z], mul(d, 0.08)))], (C, [up]) => {
     const ax = cross([0, 1, 0], d); const c = add([x, 0, z], mul(d, -0.16)); const sy = (h || 2.2) / 2.2; const A = { x: ax, y: [0, 1, 0], z: d };
     const hp = Math.min(2.145 * sy - 0.125, Math.max(0.185 * sy + 0.125, (o && o.hp) || 1)); const rail = add(c, mul(d, 0.19));
     return [MESH('colonne', c, Object.assign({ part: 'frame', s: [1, sy, 1] }, A)), MESH('colonne', add(c, [0, hp - 1, 0]), Object.assign({ part: 'chariot' }, A)),
+      MESH('colonne', add(c, [0, up, 0]), Object.assign({ part: 'pile', s: [1, sy, 1] }, A)), cyl(add(c, add(mul(d, -0.10), [0, 0.608 * sy + up, 0])), add(c, add(mul(d, -0.10), [0, 2.05 * sy, 0])), 0.01, WLJ, { soft: true }),
       cyl(add(rail, [0, 0.08 * sy, 0]), add(rail, [0, hp, 0]), 0.01, WLJ, { soft: true }),
       hid(box(add(c, add(mul(d, -0.18), [0, 1.1 * sy, 0])), [0.32, 2.2 * sy, 0.30], FRAME, Object.assign({ name: 'poulie' }, A)))];   // doublure : montants, guides et pile (le rail et le chariot : maillage seul)
-  });
-  /* Vis-à-vis (double poulie) : poulies des chariots en x = ±(xi - 0,05), à la profondeur z et à la hauteur hp ; rails tournés vers le pratiquant (z = 0). */
-  const crossover = (xi, z, hp) => fn(() => {
-    const f = z > 0 ? -1 : 1, s = (xi - 0.05) / 0.9596, zm = z - f * 0.2194; hp = Math.min(2.02, Math.max(0.31, hp || 1));   // poulie du chariot à x = 0,9596, z = 0,2194 dans le modèle
+  }); };
+  /* Vis-à-vis (double poulie) : poulies des chariots en x = ±(xi - 0,05), à la profondeur z et à la hauteur hp ; rails tournés vers le pratiquant (z = 0). Chaque pile monte avec le câble de sa poulie. */
+  const crossover = (xi, z, hp0) => charge((C, pr) => [1, -1].map((k) => tire(C, pr, [k * (xi - 0.05), hp0 || 1, z])), (C, up) => {
+    const f = z > 0 ? -1 : 1, s = (xi - 0.05) / 0.9596, zm = z - f * 0.2194, hp = Math.min(2.02, Math.max(0.31, hp0 || 1));   // poulie du chariot à x = 0,9596, z = 0,2194 dans le modèle
     const A = { x: [f, 0, 0], y: [0, 1, 0], z: [0, 0, f], s: [s, 1, 1] }; const out = [MESH('vis_a_vis', [0, 0, zm], Object.assign({ part: 'frame' }, A))];
+    for (const k of [1, -1]) { const h = up[k > 0 ? 0 : 1]; out.push(MESH('vis_a_vis', [0, h, zm], Object.assign({ part: k * f > 0 ? 'pile_g' : 'pile_d' }, A)), cyl([k * s, 0.608 + h, zm - f * 0.10], [k * s, 2.05, zm - f * 0.10], 0.01, WLJ, { soft: true })); }
     for (const k of [1, -1]) out.push(MESH('vis_a_vis', [0, hp - 1, zm], Object.assign({ part: k > 0 ? 'chariot_g' : 'chariot_d' }, A)),
       cyl([k * s, 0.08, zm + f * 0.19], [k * s, hp, zm + f * 0.19], 0.01, WLJ, { soft: true }), hid(box([k * s, 1.1, zm - f * 0.18], [0.32 * s, 2.2, 0.30], FRAME, { name: 'poulie' })));   // doublure : montants, guides et pile (le rail et le chariot : maillage seul)
     return out;
@@ -190,6 +209,44 @@
     lL: { at: [0.19, 0.20, 0.42], foot: 'flat', toe: [0.15, 0, 1], p: [0.35, 0, 1] }, lR: { at: [-0.19, 0.20, 0.42], foot: 'flat', toe: [-0.15, 0, 1], p: [-0.35, 0, 1] }, aL: TWH(1), aR: TWH(-1) });
   /* Main gauche sur la hanche (abduction debout). */
   const WAI = { on: ['hipL', [0.12, 0.15, -0.06], 'Hips'], pb: [1, 0, -0.5], hand: { bone: 'Hips', dl: [0, -0.5, 1], nl: [-1, 0, 0.2] } };
+  /* Sangle à la cheville sd reliée à la poulie P : l'anneau reste au même endroit du tibia, devant (a = 0) ou vers l'extérieur de la jambe (a = 90). */
+  const sangle = (sd, P, a = 0) => fn((C) => {
+    const J = C.J, A = J['ankle' + sd], u = norm(sub(J['knee' + sd], A)), c = add(A, mul(u, 0.06)), f = ortho(sub(J['toe' + sd], J['heel' + sd]), u), r = mul(cross(u, f), sd === 'L' ? 1 : -1);
+    const e = add(c, add(mul(f, 0.055 * Math.cos(a * D2R)), mul(r, 0.055 * Math.sin(a * D2R))));
+    return [cyl(add(c, mul(u, -0.028)), add(c, mul(u, 0.028)), 0.05, SOMBRE, { soft: true, worn: true, name: 'sangle' }), sph(e, 0.014, BAR, { soft: true, worn: true, name: 'sangle' }),
+      cyl(e, P, 0.01, WLJ, { soft: true }), sph(P, 0.035, POULIE, { name: 'poulie' })]; });
+  /* Face à la colonne (rail central de 6 cm en x = 0, face avant à z - 0,04) : une paume posée de chaque côté du rail, doigts à peine pliés (close 0.3 : plus fermés, ils entrent dedans). */
+  const RAIL = (s, y, z) => grip([s * 0.034, y, z], [0, 0.12, 1], [-s, 0, 0], { close: 0.3, p: [s * 0.6, -1, -0.3] });
+
+  /* Barre posée sur les trapèzes (mêmes mains que e0043). */
+  const BDOS = (s) => gripB([s * 0.45, 0.275, -0.14], [0, 1, 0.15], [0, -0.15, 1], { pb: [s * 0.75, -1, -0.8] });
+  /* Haltère pendu au bout du bras, le long du corps, paume vers la cuisse ; la longueur du bras fixe la vraie hauteur. */
+  /* Rowing buste penché (e0027, e0293) : corps immobile, seules les mains passent de A (bras tendus) à B (au ventre). */
+  const PENCHE = (A, B) => { const P = (M) => ({ pelvis: [0, 0.84, -0.20], rot: [55, 0, 0], neck: [-22, 0, 0], lL: flatF(0.13, 0.02, { p: [0.15, 0, 1] }), lR: flatF(-0.13, 0.02, { p: [-0.15, 0, 1] }), aL: M(1), aR: M(-1) }); return { a: P(A), b: P(B) }; };
+  /* Debout, corps immobile : seules les mains passent de A (en bas) à B (en haut) ; h : épaules levées en B, en degrés de clavicule. */
+  const DEBOUT = (A, B, h = 0) => { const P = (H, o) => Object.assign({ pelvis: [0, 0.92, 0], rot: [2, 0, 0], neck: [-2, 0, 0], lL: flatF(0.11, 0), lR: flatF(-0.11, 0), aL: H(1), aR: H(-1) }, o); return { a: P(A), b: P(B, { haus: h }) }; };
+  /* Haussement d'épaules : bras tendus, la main monte d'autant que l'épaule (7,3 cm pour 22°). BCU : barre devant les cuisses, paumes vers soi. */
+  const HAUSSE = (main, y) => DEBOUT((s) => main(s, y), (s) => main(s, y + 0.073), 22);
+  const BCU = (x) => (s, y) => grip([s * x, y, 0.17], [0, -1, 0], [0, 0, -1], { tendu: 5, p: [s * 0.3, 0, -1] });
+  const HPEND = (s, x, y, z) => grip([s * x, y, z], [s * 0.15, -1, 0], [-s, 0, 0], { tendu: 8, p: [s * 0.3, 0, -1] });
+  /* Pied arrière de la fente : il tourne de f degrés sur l'avant-pied, qui reste au même endroit du sol (pied de départ en z = 0) ; 0,032 et non 0,016 : sinon les orteils passent sous le sol pendant la descente. */
+  const APPUI = (s, x, f) => { const c = Math.cos(f * D2R), n = Math.sin(f * D2R), h = AH - 0.016;
+    return { at: [s * x, 0.032 + 0.15 * n + h * c, 0.15 - 0.15 * c + h * n], foot: { toe: [0, -n, c], up: [0, c, n] }, toes: f, p: [0, 0, 1] }; };
+  /* Fente avant de la jambe gauche : debout, pas en l'air, pied posé, descente ; main(s, y, z) : cible des mains sous les épaules. */
+  const FENTE = (main) => {
+    const P = (y, z, r, lL, lR, hy, hz) => ({ float: true, pelvis: [0, y, z], rot: [r, 0, 0], neck: [-4, 0, 0], lL, lR, aL: main(1, hy, hz), aR: main(-1, hy, hz) });
+    const av = flatF(0.11, 0.92, { toe: [0, 0, 1], p: [0, 0, 1] }), pied = (s) => flatF(s * 0.11, 0, { toe: [0, 0, 1], p: [0, 0, 1] });
+    return { a: P(0.925, 0, 4, pied(1), pied(-1), 0.69, 0.04), s: P(0.905, 0.12, 5, { at: [0.11, 0.22, 0.42], foot: 0, p: [0, 0, 1] }, pied(-1), 0.68, 0.16),
+      c: P(0.76, 0.50, 6, av, APPUI(-1, 0.11, 30), 0.53, 0.57), b: P(0.57, 0.577, 8, av, APPUI(-1, 0.11, 72), 0.34, 0.66) };
+  };
+  const FENTE_SEQ = [['a', 0.4, 0.5], ['s', 0, 0.45], ['c', 0, 0.9], ['b', 0.2, 0.9], ['c', 0, 0.45], ['s', 0, 0.5]];
+  /* Un haltère vertical tenu à deux mains par la tête du haut. */
+  const HVERT = () => fn((C) => {
+    const k = 0.75, c = add(mul(add(C.hand('L').grip, C.hand('R').grip), 0.5), [0, 0.01 - 0.1275 * k, 0]), v = (y) => add(c, [0, y * k, 0]);   // k : échelle du modèle, têtes de 0,088 à 0,167
+    return [hid(cyl(v(-0.088), v(0.088), 0.016, BAR, { held: true, name: 'haltère' })), hid(cyl(v(0.088), v(0.167), 0.097 * k, PLATE, { held: true, name: 'haltère' })), hid(cyl(v(-0.167), v(-0.088), 0.097 * k, PLATE, { held: true, name: 'haltère' })),
+      MESH('haltere', c, { x: [0, -1, 0], y: [0, 0, 1], z: [-1, 0, 0], s: k })];
+  });
+  const HV = (s, y, z) => grip([s * 0.058, y, z], [-s * 0.15, -1, 0], [-s, 0, 0], { close: 0.55, tendu: 8, p: [s, 0, -0.6] });
 
   WL3D.define([
     /* ======================= JAMBES ======================= */
@@ -216,23 +273,24 @@
       },
       seq: [['a', 0.5, 0.8], ['m', 0, 0.7], ['b', 0.5, 0.7], ['m', 0, 0.8]] },
 
+    /* Soulevés roumains : jambes en 'fk', sinon le genou plie de 10° de plus entre les deux poses (le bassin va en ligne droite) ; le pied reste à plat et bouge de 9 mm. */
     { id: 'e0085', lib: true, name: 'Soulevé de terre roumain à la barre', en: 'Barbell romanian deadlift', mus: mus(m2('ham', 1), m2('glute', 1), m2('low', 2)), cam: { yaw: 95, pitch: 8 },
       props: [barbell()],
       poses: {
-        a: { pelvis: [0, 0.92, 0], rot: [4, 0, 0], lL: flatF(0.12, 0.02), lR: flatF(-0.12, 0.02),
-          aL: grip([0.24, 0.70, 0.17], [0, -1, 0], [0, 0, -1], { p: [0.3, 0, -1] }), aR: grip([-0.24, 0.70, 0.17], [0, -1, 0], [0, 0, -1], { p: [-0.3, 0, -1] }) },
-        b: { pelvis: [0, 0.86, -0.25], rot: [72, 0, 0], neck: [-28, 0, 0], lL: flatF(0.12, 0.02, { p: [0, 0, 1] }), lR: flatF(-0.12, 0.02, { p: [0, 0, 1] }),
-          aL: grip([0.24, 0.36, 0.17], [0, -1, 0], [0, 0, -1], { p: [0.3, 0, -1] }), aR: grip([-0.24, 0.36, 0.17], [0, -1, 0], [0, 0, -1], { p: [-0.3, 0, -1] }) },
+        a: { pelvis: [0, 0.934, -0.005], rot: [4, 0, 0], lL: flatF(0.12, 0.02, { p: [0, 0, 1], interp: 'fk' }), lR: flatF(-0.12, 0.02, { p: [0, 0, 1], interp: 'fk' }),
+          aL: grip([0.24, 0.71, 0.15], [0, -1, 0], [0, 0, -1], { p: [0.3, 0, -1] }), aR: grip([-0.24, 0.71, 0.15], [0, -1, 0], [0, 0, -1], { p: [-0.3, 0, -1] }) },
+        b: { pelvis: [0, 0.914, -0.165], rot: [72, 0, 0], neck: [-28, 0, 0], lL: flatF(0.12, 0.02, { p: [0, 0, 1], interp: 'fk' }), lR: flatF(-0.12, 0.02, { p: [0, 0, 1], interp: 'fk' }),
+          aL: grip([0.24, 0.38, 0.04], [0, -1, 0], [0, 0, -1], { p: [0.3, 0, -1] }), aR: grip([-0.24, 0.38, 0.04], [0, -1, 0], [0, 0, -1], { p: [-0.3, 0, -1] }) },
       },
       seq: [['a', 0.5, 1.5], ['b', 0.3, 1.4]] },
 
     { id: 'e1459', lib: true, name: 'Soulevé de terre roumain aux haltères', en: 'Dumbbell romanian deadlift', mus: mus(m2('ham', 1), m2('glute', 1), m2('low', 2)), cam: { yaw: 95, pitch: 8 },
       props: dbs(),
       poses: {
-        a: { pelvis: [0, 0.92, 0], rot: [4, 0, 0], lL: flatF(0.12, 0.02), lR: flatF(-0.12, 0.02),
-          aL: grip([0.17, 0.70, 0.235], [0, -1, 0], [0, 0, -1], { p: [0.3, 0, -1] }), aR: grip([-0.17, 0.70, 0.235], [0, -1, 0], [0, 0, -1], { p: [-0.3, 0, -1] }) },
-        b: { pelvis: [0, 0.79, -0.20], rot: [66, 0, 0], neck: [-28, 0, 0], lL: flatF(0.12, 0.02, { p: [0, 0, 1] }), lR: flatF(-0.12, 0.02, { p: [0, 0, 1] }),
-          aL: grip([0.17, 0.34, 0.27], [0, -1, 0], [0, 0, -1], { p: [0.3, 0, -1] }), aR: grip([-0.17, 0.34, 0.27], [0, -1, 0], [0, 0, -1], { p: [-0.3, 0, -1] }) },
+        a: { pelvis: [0, 0.934, -0.005], rot: [4, 0, 0], lL: flatF(0.12, 0.02, { p: [0, 0, 1], interp: 'fk' }), lR: flatF(-0.12, 0.02, { p: [0, 0, 1], interp: 'fk' }),
+          aL: grip([0.17, 0.71, 0.21], [0, -1, 0], [0, 0, -1], { p: [0.3, 0, -1] }), aR: grip([-0.17, 0.71, 0.21], [0, -1, 0], [0, 0, -1], { p: [-0.3, 0, -1] }) },
+        b: { pelvis: [0, 0.914, -0.165], rot: [70, 0, 0], neck: [-28, 0, 0], lL: flatF(0.12, 0.02, { p: [0, 0, 1], interp: 'fk' }), lR: flatF(-0.12, 0.02, { p: [0, 0, 1], interp: 'fk' }),
+          aL: grip([0.17, 0.38, 0.11], [0, -1, 0], [0, 0, -1], { p: [0.3, 0, -1] }), aR: grip([-0.17, 0.38, 0.11], [0, -1, 0], [0, 0, -1], { p: [-0.3, 0, -1] }) },
       },
       seq: [['a', 0.5, 1.5], ['b', 0.3, 1.4]] },
 
@@ -240,7 +298,7 @@
     { id: 'e0652', lib: true, name: 'Traction', en: 'Pull-up', mus: mus(m2('lat', 1), m2('grandRond', 1), m2('trapMoy', 2), m2('trapInf', 2), m2('rhomb', 2), m2('biceps', 2), m2('brach', 2), m2('pecStern', 2)), cam: { yaw: 200, pitch: 6 },
       props: [fn(() => [hid(cyl([-0.75, 2.25, 0], [0.75, 2.25, 0], 0.016, BAR, { held: true, name: 'barre' })), MESH('station', [0, 0, 0.45], { s: [0.89, 1.023, 1], held: true })])],
       poses: {
-        a: { float: true, pelvis: [0, 1.11, -0.02], rot: [-4, 0, 0], neck: [-6, 0, 0],
+        a: { float: true, pelvis: [0, 1.155, -0.02], rot: [-4, 0, 0], neck: [-6, 0, 0],
           lL: { db: [0.06, -1, 0.18], eb: [0.02, -0.6, -0.8], foot: 30 }, lR: { db: [-0.06, -1, 0.18], eb: [-0.02, -0.6, -0.8], foot: 30 },
           aL: grip([0.40, 2.25, 0], [0, 1, 0], [0, 0, 1], { p: [1, 0, -0.3] }), aR: grip([-0.40, 2.25, 0], [0, 1, 0], [0, 0, 1], { p: [-1, 0, -0.3] }) },
         b: { float: true, pelvis: [0, 1.60, -0.06], rot: [-8, 0, 0], neck: [-14, 0, 0],
@@ -248,6 +306,18 @@
           aL: grip([0.40, 2.25, 0], [0, 1, 0], [0, 0, 1], { p: [1, -0.6, -0.5] }), aR: grip([-0.40, 2.25, 0], [0, 1, 0], [0, 0, 1], { p: [-1, -0.6, -0.5] }) },
       },
       seq: [['a', 0.5, 1.2], ['b', 0.4, 1.3]] },
+    { id: 'e1326', lib: true, name: 'Traction supination (chin-up)', en: 'Chin-up', mus: mus(m2('lat', 1), m2('grandRond', 1), m2('biceps', 2), m2('brach', 2), m2('rhomb', 2), m2('trapMoy', 2), m2('trapInf', 2), m2('pecStern', 2)), cam: { yaw: 200, pitch: 6 },
+      props: [fn(() => [hid(cyl([-0.75, 2.25, 0], [0.75, 2.25, 0], 0.016, BAR, { held: true, name: 'barre' })), MESH('station', [0, 0, 0.45], { s: [0.89, 1.023, 1], held: true })])],
+      poses: {
+        a: { float: true, pelvis: [0, 1.13, -0.02], rot: [-4, 0, 0], neck: [-6, 0, 0],
+          lL: { db: [0.06, -1, 0.18], eb: [0.02, -0.6, -0.8], foot: 30 }, lR: { db: [-0.06, -1, 0.18], eb: [-0.02, -0.6, -0.8], foot: 30 },
+          aL: grip([0.21, 2.25, 0], [0, 1, 0], [0, 0, -1], { p: [1, 0, 0.3] }), aR: grip([-0.21, 2.25, 0], [0, 1, 0], [0, 0, -1], { p: [-1, 0, 0.3] }) },
+        b: { float: true, pelvis: [0, 1.60, -0.10], rot: [-10, 0, 0], neck: [-8, 0, 0],
+          lL: { db: [0.06, -1, 0.18], eb: [0.02, -0.6, -0.8], foot: 30 }, lR: { db: [-0.06, -1, 0.18], eb: [-0.02, -0.6, -0.8], foot: 30 },
+          aL: grip([0.21, 2.25, 0], [0, 1, 0], [0, 0, -1], { p: [0.6, -1, 0.5] }), aR: grip([-0.21, 2.25, 0], [0, 1, 0], [0, 0, -1], { p: [-0.6, -1, 0.5] }) },
+      },
+      seq: [['a', 0.5, 1.2], ['b', 0.4, 1.3]] },
+
     { id: 'e0068', lib: true, name: 'Squat sur une jambe à la barre', en: 'Barbell one leg squat', side: true, mus: { vasteLatR: 1, vasteMedR: 1, droitFemR: 2, gluteR: 1 }, cam: { yaw: -70, pitch: 8 },
       props: [barbell(), fn(() => bench(-1.05, -0.47, 0.44))],
       poses: {
@@ -271,7 +341,7 @@
       seq: [['a', 0.5, 1.4], ['b', 0.3, 1.3]] },
 
     { id: 'e0585', lib: true, name: 'Leg extension à la machine', en: 'Lever leg extension', mus: mus(m2('quad', 1)), cam: { yaw: 50, pitch: 10 },
-      props: [fn(() => [MESH('legext', [-0.225, 0, -0.03], { part: 'frame', held: true }), MESH('legext', [-0.225, 0.10, -0.03], { part: 'cuisses' })]),
+      props: [PILE('legext', [-0.225, 0, -0.03], came({ levier: 0.16 }), [[-0.4115, 0.547, 1.62, -0.22]]), fn(() => [MESH('legext', [-0.225, 0, -0.03], { part: 'frame', held: true }), MESH('legext', [-0.225, 0.10, -0.03], { part: 'cuisses' })]),
         /* Machine assise (« Seated Leg Curl Trainer », Gerhald, CC BY 4.0) utilisée en leg extension : le levier et son rouleau tournent
            autour de l'axe des genoux (y 0,598, z 0,45 dans le modèle) et restent devant les tibias. */
         fn((C) => { const A = C.mul(C.add(C.bone('LowerLeg_L').at([0, -0.33, 0.085]), C.bone('LowerLeg_R').at([0, -0.33, 0.085])), 0.5);
@@ -286,7 +356,7 @@
       seq: [['a', 0.4, 1.1], ['b', 0.4, 1.2]] },
 
     { id: 'e0598', lib: true, name: 'Adduction de hanche assis à la machine', en: 'Lever seated hip adduction', mus: mus(m2('add', 1)), cam: { yaw: 55, pitch: 22 },
-      props: [fn(() => [MESH('adduct', [0, 0, 0], { part: 'frame', held: true })]),
+      props: [PILE('adduct', [0, 0, 0], came({ padL: -0.16, padR: 0.16 }), [[0, 0.547, 1.68, 0.657]]), fn(() => [MESH('adduct', [0, 0, 0], { part: 'frame', held: true })]),
         /* Modèle « Movement EDGE Abdutor/Adutor » : chaque bras (coussin + repose-pieds) tourne autour d'un axe vertical sous la hanche. */
         fn((C) => { const out = []; for (const [sd, s] of [['L', 1], ['R', -1]]) { const K = C.J['ankle' + sd]; const P = [s * 0.126, 0, -0.397];   // les pieds sont posés sur les barres du bras
           const a = Math.atan2(K[0] - P[0], K[2] - P[2]) - Math.atan2(s * 0.014, 0.517); out.push(ROTM('adduct', 'pad' + sd, [0, 0, 0], P, 'y', a)); } return out; })],
@@ -298,7 +368,7 @@
       },
       seq: [['a', 0.4, 1.2], ['b', 0.4, 1.2]] },
     { id: 'e0586', lib: true, name: 'Leg curl allongé à la machine', en: 'Lever lying leg curl', mus: mus(m2('semi', 1), m2('bicFem', 2), m2('gastroMed', 2), m2('gastroLat', 2)), cam: { yaw: 75, pitch: 14 },
-      props: [fn(() => [MESH('legcurl', [-0.175, 0, -0.12], { part: 'frame', held: true })]),
+      props: [PILE('legcurl', [-0.175, 0, -0.12], came({ levier: -0.16 }), [[-0.4205, 0.547, 1.61, 0.2415]]), fn(() => [MESH('legcurl', [-0.175, 0, -0.12], { part: 'frame', held: true })]),
         /* Modèle « Le Forzz LFI-013A Mesa Flexora » : le levier et son boudin tournent autour du moyeu (y 0,588, z -0,41 dans le modèle). */
         fn((C) => { const A = C.mul(C.add(C.bone('LowerLeg_L').at([0, -0.355, -0.095]), C.bone('LowerLeg_R').at([0, -0.355, -0.095])), 0.5); const a = Math.atan2(A[1] - 0.588, A[2] + 0.53) - Math.atan2(-0.168, -0.36);
           return [ROTM('legcurl', 'levier', [-0.175, 0, -0.12], [0, 0.588, -0.41], 'x', a, { nocheck: true })]; })],
@@ -311,7 +381,7 @@
       seq: [['a', 0.4, 1.1], ['b', 0.4, 1.3]] },
 
     { id: 'e3195', lib: true, name: 'Leg curl allongé deux jambes, une jambe à la machine', en: 'Lever lying two-one leg curl', mus: mus(m2('semi', 1), m2('bicFem', 2), m2('gastroMed', 2), m2('gastroLat', 2)), cam: { yaw: 75, pitch: 14 },
-      props: [fn(() => [MESH('legcurl', [-0.175, 0, -0.12], { part: 'frame', held: true })]),
+      props: [PILE('legcurl', [-0.175, 0, -0.12], came({ levier: -0.16 }), [[-0.4205, 0.547, 1.61, 0.2415]]), fn(() => [MESH('legcurl', [-0.175, 0, -0.12], { part: 'frame', held: true })]),
         /* Modèle « Le Forzz LFI-013A Mesa Flexora » : le levier et son boudin tournent autour du moyeu (y 0,588, z -0,41 dans le modèle). */
         fn((C) => { const A = C.bone('LowerLeg_L').at([0, -0.355, -0.095]); const a = Math.atan2(A[1] - 0.588, A[2] + 0.53) - Math.atan2(-0.168, -0.36);
           return [ROTM('legcurl', 'levier', [-0.175, 0, -0.12], [0, 0.588, -0.41], 'x', a, { nocheck: true })]; })],
@@ -466,7 +536,7 @@
     { id: 'e0472', lib: true, name: 'Relevé de jambes suspendu', en: 'Hanging leg raise', mus: mus(m2('psoas', 1), m2('abs', 1), m2('obl', 2), m2('droitFem', 2), m2('tfl', 2)), cam: { yaw: 48, pitch: 6 },
       props: [fn(() => [cyl([-0.75, 2.25, 0], [0.75, 2.25, 0], 0.016, BAR, { held: true, name: 'barre' })])],
       poses: {
-        a: { float: true, pelvis: [0, 1.11, -0.02], rot: [-4, 0, 0], neck: [-6, 0, 0],
+        a: { float: true, pelvis: [0, 1.132, -0.02], rot: [-4, 0, 0], neck: [-6, 0, 0],
           lL: { db: [0.04, -1, 0.08], eb: [0.02, -1, -0.15], foot: 30 }, lR: { db: [-0.04, -1, 0.08], eb: [-0.02, -1, -0.15], foot: 30 },
           aL: grip([0.30, 2.25, 0], [0, 1, 0], [0, 0, 1], { p: [1, 0, -0.3] }), aR: grip([-0.30, 2.25, 0], [0, 1, 0], [0, 0, 1], { p: [-1, 0, -0.3] }) },
         b: { float: true, pelvis: [0, 1.16, 0.04], rot: [-16, 0, 0], lumbar: [18, 0, 0], neck: [-2, 0, 0],
@@ -476,13 +546,13 @@
       seq: [['a', 0.4, 1.0], ['b', 0.4, 1.0]] },
     /* ---------- ABDOS EN ROTATION ET SUR LE CÔTÉ (0.19.0, lot A3) ---------- */
     /* À genoux face à la poulie haute, corde tenue de chaque côté de la tête : seule la colonne s'enroule, le bassin ne bouge pas. */
-    { id: 'e0175', lib: true, name: 'Crunch à genoux à la poulie', en: 'Cable kneeling crunch', mus: mus(m2('abs', 1), m2('obl', 2)), cam: { yaw: 75, pitch: 10 },
+    { id: 'e0175', lib: true, sol: true, name: 'Crunch à genoux à la poulie', en: 'Cable kneeling crunch', mus: mus(m2('abs', 1), m2('obl', 2)), cam: { yaw: 75, pitch: 10 },
       props: [tower(0, 1.10, 2.3, { w: 0.6, hp: 2.15 }), fn((C) => { const a = C.hand('L').grip, b = C.hand('R').grip, P = [0, 2.15, 1.02]; const m = C.mul(C.add(a, b), 0.5); const j = C.add(m, C.mul(C.norm(C.sub(P, m)), 0.45));
         return [cyl(a, j, 0.012, BAR, { held: true, name: 'corde' }), cyl(b, j, 0.012, BAR, { held: true, name: 'corde' }), cyl(j, P, 0.01, WLJ, { soft: true }), sph(P, 0.04, POULIE, { name: 'poulie' })]; })],
       poses: {
-        a: { float: true, pelvis: [0, 0.515, -0.05], rot: [20, 0, 0], neck: [0, 0, 0], lL: KN(1), lR: KN(-1),
+        a: { float: true, pelvis: [0, 0.515, -0.05], rot: [20, 0, 0], neck: [0, 0, 0], lL: KS(1), lR: KS(-1),
           aL: gripB([0.14, 0.50, 0.12], [0, 1, -0.2], [-1, 0, 0], { pb: [0.6, -1, 0.4] }), aR: gripB([-0.14, 0.50, 0.12], [0, 1, -0.2], [1, 0, 0], { pb: [-0.6, -1, 0.4] }) },
-        b: { float: true, pelvis: [0, 0.515, -0.05], rot: [35, 0, 0], lumbar: [45, 0, 0], chest: [45, 0, 0], neck: [15, 0, 0], lL: KN(1), lR: KN(-1),
+        b: { float: true, pelvis: [0, 0.515, -0.05], rot: [35, 0, 0], lumbar: [45, 0, 0], chest: [45, 0, 0], neck: [15, 0, 0], lL: KS(1), lR: KS(-1),
           aL: gripB([0.14, 0.54, 0.10], [0, 1, -0.2], [-1, 0, 0], { pb: [0.6, -1, 0.4] }), aR: gripB([-0.14, 0.54, 0.10], [0, 1, -0.2], [1, 0, 0], { pb: [-0.6, -1, 0.4] }) },
       },
       seq: [['a', 0.3, 1.1], ['b', 0.4, 1.1]] },
@@ -596,7 +666,7 @@
       seq: [['a', 0.4, 0.65], ['m', 0, 0.65], ['b', 0.4, 0.65], ['m', 0, 0.65]] },
 
     { id: 'e0179', lib: true, interp: 'arc', tendu: 14, name: 'Écarté bas à la poulie', en: 'Cable low fly', mus: mus(m2('pecClav', 1), m2('pecStern', 2)), cam: { yaw: 25, pitch: 6 },
-      props: [crossover(1.05, -0.10, 0.15), cableTo('L', [1.00, 0.15, -0.10]), cableTo('R', [-1.00, 0.15, -0.10])],
+      props: [crossover(1.05, -0.10, 0.31), cableTo('L', [1.00, 0.31, -0.10]), cableTo('R', [-1.00, 0.31, -0.10])],
       poses: {
         a: { pelvis: [0, 0.915, 0], rot: [6, 0, 0], lL: flatF(0.14, 0.18), lR: flatF(-0.14, -0.18, { foot: { toe: [0, -0.5, 0.87], up: [0, 0.87, 0.5] }, at: [-0.14, 0.13, -0.20] }),
           aL: reach(SH(1, 1.43, 0.03), [0.56, 0.86, 0.14], [0, 0.3, 1], { p: [0.4, -0.2, -1] }), aR: reach(SH(-1, 1.43, 0.03), [-0.56, 0.86, 0.14], [0, 0.3, 1], { p: [-0.4, -0.2, -1] }) },
@@ -627,6 +697,7 @@
 
     { id: 'e2144', lib: true, interp: 'fk', name: 'Développé poitrine assis à la poulie', en: 'Cable seated chest press', mus: mus(m2('pecStern', 1), m2('pecClav', 2), m2('pecAbd', 2), m2('triceps', 2), m2('deltA', 2)), cam: { yaw: 35, pitch: 10 },
       props: [cableTo('L', [0.74, 0.88, -0.545], { poulie: false }), cableTo('R', [-0.74, 0.88, -0.545], { poulie: false }),   // sortie des poulies du portique (machine Forma, 0.11.2)
+        PILE('chest', [0, 0, -0.275], (C, pr) => [(tire(C, pr, [0.74, 0.88, -0.275 - 0.27]) + tire(C, pr, [-0.74, 0.88, -0.275 - 0.27])) / 2], [[0.06, 0.529, 1.66, -0.325], [-0.06, 0.529, 1.66, -0.325]]),
         fn(() => [MESH('chest', [0, 0, -0.275], { part: 'frame' }), MESH('chest', [0, -0.07, -0.275], { part: 'sellette' }), hid(tbox([0, 0.894, -0.27], [0.34, 0.62, 0.07], -8, PAD, { name: 'dossier' }))])],   // sellette descendue de 7 cm (réglage de la machine) : cuisses à plat, pieds au sol
       poses: {
         a: { float: true, pelvis: [0, 0.629, 0.0], rot: [-6, 0, 0], neck: [6, 0, 0], lL: flatF(0.22, 0.45), lR: flatF(-0.22, 0.45),
@@ -638,6 +709,7 @@
 
     { id: 'e0576', lib: true, interp: 'fk', name: 'Développé poitrine à la machine', en: 'Lever chest press', mus: mus(m2('pecStern', 1), m2('pecClav', 2), m2('pecAbd', 2), m2('triceps', 2), m2('deltA', 2)), cam: { yaw: 30, pitch: 10 },
       props: [cableTo('L', [0.74, 0.88, -0.54], { poulie: false }), cableTo('R', [-0.74, 0.88, -0.54], { poulie: false }),
+        PILE('chest', [0, 0, -0.27], (C, pr) => [(tire(C, pr, [0.74, 0.88, -0.27 - 0.27]) + tire(C, pr, [-0.74, 0.88, -0.27 - 0.27])) / 2], [[0.06, 0.529, 1.66, -0.325], [-0.06, 0.529, 1.66, -0.325]]),
         fn(() => [MESH('chest', [0, 0, -0.27], { part: 'frame' }), MESH('chest', [0, -0.07, -0.27], { part: 'sellette' }), hid(tbox([0, 0.894, -0.27], [0.34, 0.62, 0.07], -8, PAD, { name: 'dossier' }))])],
       poses: {
         a: { float: true, pelvis: [0, 0.635, 0], rot: [-4, 0, 0], neck: [4, 0, 0], lL: flatF(0.20, 0.43), lR: flatF(-0.20, 0.43),
@@ -712,7 +784,7 @@
 
     { id: 'e2318', lib: true, name: 'Développé épaules à la machine', en: 'Lever shoulder press v. 3', mus: mus(m2('deltA', 1), m2('deltM', 2), m2('pecClav', 2), m2('triceps', 2), m2('trapSup', 2), m2('trapInf', 2), m2('serr', 2)), cam: { yaw: 35, pitch: 8 },
       /* Modèle « Intenza EL04 Shoulder Press » : les deux bras tournent autour de l'axe arrière (y 1,31, z -0,61 dans le modèle). */
-      props: [fn(() => [MESH('shoulder', [-0.137, 0, -0.60], { part: 'frame' }), hid(tbox([0, 1.005, -0.27], [0.36, 0.76, 0.07], -10, PAD, { name: 'dossier' }))]),
+      props: [PILE('shoulder', [-0.137, 0, -0.60], came({ bras: 0.40 }), [[-0.64, 0.547, 1.51, -0.33]]), fn(() => [MESH('shoulder', [-0.137, 0, -0.60], { part: 'frame' }), hid(tbox([0, 1.005, -0.27], [0.36, 0.76, 0.07], -10, PAD, { name: 'dossier' }))]),
         fn((C) => { const g = mul(add(C.hand('L').grip, C.hand('R').grip), 0.5); const P = [0, 1.31, -1.21];
           return [ROTM('shoulder', 'bras', [-0.137, 0, -0.60], [0.137, 1.31, -0.61], 'x', angX(g, P) - Math.atan2(-0.395, 1.12), { held: true })]; })],
       poses: {
@@ -749,8 +821,8 @@
 
     { id: 'e0162', lib: true, interp: 'arc', tendu: 12, name: 'Élévation frontale à la poulie', en: 'Cable front raise', mus: mus(m2('deltA', 1), m2('pecClav', 2), m2('deltM', 2), m2('bicCourt', 2)), cam: { yaw: 50, pitch: 8 },
       /* Référence : barre droite tenue à deux mains, câble de la poulie basse derrière soi qui passe entre les jambes. */
-      props: [tower(0, -0.62, 2.2, { hp: 0.07 }), fn((C) => { const a = C.hand('L').grip, b = C.hand('R').grip; const m = C.mul(C.add(a, b), 0.5); const u = C.norm(C.sub(a, b));
-        return [cyl(C.add(m, C.mul(u, -0.30)), C.add(m, C.mul(u, 0.30)), 0.014, BAR, { held: true, name: 'barre' }), cyl(m, [0, 0.07, -0.56], 0.01, WLJ, { soft: true }), sph([0, 0.07, -0.56], 0.035, POULIE, { name: 'poulie' })]; })],
+      props: [tower(0, -0.50, 2.2, { hp: 0.31 }), fn((C) => { const a = C.hand('L').grip, b = C.hand('R').grip; const m = C.mul(C.add(a, b), 0.5); const u = C.norm(C.sub(a, b));
+        return [cyl(C.add(m, C.mul(u, -0.30)), C.add(m, C.mul(u, 0.30)), 0.014, BAR, { held: true, name: 'barre' }), cyl(m, [0, 0.31, -0.42], 0.01, WLJ, { soft: true }), sph([0, 0.31, -0.42], 0.035, POULIE, { name: 'poulie' })]; })],
       poses: {
         a: { pelvis: [0, 0.92, 0], rot: [2, 0, 0], lL: flatF(0.22, 0.02, { toe: [0.25, 0, 1] }), lR: flatF(-0.22, 0.02, { toe: [-0.25, 0, 1] }),
           aL: reach(SH(1), [0.17, 0.76, 0.17], [0, 0, -1], { p: [0.3, 0, -1] }), aR: reach(SH(-1), [-0.17, 0.76, 0.17], [0, 0, -1], { p: [-0.3, 0, -1] }) },
@@ -761,7 +833,7 @@
 
     { id: 'e0164', lib: true, interp: 'arc', tendu: 12, name: 'Élévation frontale des épaules à la poulie', en: 'Cable front shoulder raise', mus: mus(m2('deltA', 1), m2('pecClav', 2), m2('deltM', 2), m2('bicCourt', 2)), cam: { yaw: 20, pitch: 8 },
       /* Référence : une poignée dans chaque main, chaque câble vient de la poulie basse du même côté. */
-      props: [crossover(1.05, -0.10, 0.15), cableTo('L', [1.00, 0.15, -0.10]), cableTo('R', [-1.00, 0.15, -0.10])],
+      props: [crossover(1.05, -0.10, 0.31), cableTo('L', [1.00, 0.31, -0.10]), cableTo('R', [-1.00, 0.31, -0.10])],
       poses: {
         a: { pelvis: [0, 0.92, 0], lL: flatF(0.19, 0.02), lR: flatF(-0.19, 0.02),
           aL: reach(SH(1), [0.30, 0.78, 0.10], [-0.5, 0, -1], { p: [0.4, 0, -1] }), aR: reach(SH(-1), [-0.30, 0.78, 0.10], [0.5, 0, -1], { p: [-0.4, 0, -1] }) },
@@ -772,7 +844,7 @@
 
     { id: 'e0178', lib: true, interp: 'arc', tendu: 12, name: 'Élévation latérale à la poulie', en: 'Cable lateral raise', mus: mus(m2('deltM', 1), m2('supra', 2)), cam: { yaw: 10, pitch: 8 },
       /* Référence : vis-à-vis, chaque main tient le câble de la poulie basse du côté opposé ; les câbles se croisent devant le bassin. */
-      props: [crossover(1.05, 0.30, 0.15), cableTo('L', [-1.00, 0.15, 0.30]), cableTo('R', [1.00, 0.15, 0.30])],
+      props: [crossover(1.05, 0.30, 0.31), cableTo('L', [-1.00, 0.31, 0.30]), cableTo('R', [1.00, 0.31, 0.30])],
       poses: {
         a: { pelvis: [0, 0.92, 0], lL: flatF(0.15, 0.02), lR: flatF(-0.15, 0.02),
           aL: reach(SH(1), [0.08, 0.84, 0.36], [0, 0, -1], { p: [1, 0, -0.5] }), aR: reach(SH(-1), [-0.08, 0.84, 0.36], [0, 0, -1], { p: [-1, 0, -0.5] }) },
@@ -822,13 +894,20 @@
       seq: [['a', 0.3, 1.2], ['b', 0.3, 1.3]] },
 
     { id: 'e0154', lib: true, interp: 'arc', tendu: 14, name: 'Oiseau croisé à la poulie (vis-à-vis)', en: 'Cable cross-over revers fly', mus: mus(m2('deltP', 1), m2('infra', 2), m2('trapMoy', 2), m2('rhomb', 2)), cam: { yaw: 150, pitch: 22 },
-      props: [crossover(1.05, 0.25, 0.12), cableTo('L', [-1.00, 0.12, 0.25]), cableTo('R', [1.00, 0.12, 0.25])],
+      props: [crossover(1.05, 0.50, 0.31), cableTo('L', [-1.00, 0.31, 0.50]), cableTo('R', [1.00, 0.31, 0.50])],
       poses: {
         a: { pelvis: [0, 0.88, -0.14], rot: [76, 0, 0], neck: [-30, 0, 0], lL: flatF(0.15, 0.02, { p: [0.2, 0, 1] }), lR: flatF(-0.15, 0.02, { p: [-0.2, 0, 1] }),
           aL: grip([-0.05, 0.47, 0.34], [0, -1, 0], [-1, 0, 0], { p: [1, 0.3, 0] }), aR: grip([0.05, 0.58, 0.44], [0, -1, 0], [1, 0, 0], { p: [-1, 0.3, 0] }) },
         b: { pelvis: [0, 0.88, -0.14], rot: [76, 0, 0], neck: [-30, 0, 0], lL: flatF(0.15, 0.02, { p: [0.2, 0, 1] }), lR: flatF(-0.15, 0.02, { p: [-0.2, 0, 1] }),
           aL: grip([0.80, 0.96, 0.36], [1, 0, 0], [0, -1, 0], { p: [0, 1, -0.4] }), aR: grip([-0.80, 0.96, 0.36], [-1, 0, 0], [0, -1, 0], { p: [0, 1, -0.4] }) },
       },
+      seq: [['a', 0.3, 1.1], ['b', 0.3, 1.2]] },
+
+    { id: 'e0191', lib: true, interp: 'arc', name: 'Élévation latérale unilatérale buste penché à la poulie', en: 'Cable one arm lateral bent-over', side: true, mus: { deltPL: 1, trapMoyL: 2, trapInfL: 2, rhombL: 2 }, cam: { yaw: 150, pitch: 22 },
+      /* Buste penché, poulie basse du côté droit : le câble passe sous la poitrine jusqu'à la main gauche, la main droite s'appuie sur la cuisse. */
+      props: [tower(-0.95, 0.34, 2.2, { hp: 0.31 }), cableTo('L', [-0.87, 0.31, 0.34])],
+      poses: (() => { const base = { pelvis: [0, 0.86, -0.16], rot: [74, 0, 0], neck: [-26, 0, 0], lL: flatF(0.16, 0.02, { p: [0.2, 0, 1] }), lR: flatF(-0.16, 0.02, { p: [-0.2, 0, 1] }), aR: { grab: { bone: 'UpperLeg_R', h: 0.82, ang: -20, f: 1, tilt: 1 }, p: [-1, 0, -1] } };
+        return { a: Object.assign({}, base, { aL: grip([0.02, 0.50, 0.36], [0, -1, 0], [-1, 0, 0], { tendu: 14, p: [1, 0.3, 0] }) }), b: Object.assign({}, base, { aL: grip([0.80, 0.94, 0.36], [1, 0, 0], [0, -1, 0], { tendu: 14, p: [0, 1, -0.4] }) }) }; })(),
       seq: [['a', 0.3, 1.1], ['b', 0.3, 1.2]] },
 
     { id: 'e0380', lib: true, interp: 'arc', tendu: 14, name: 'Élévation latérale arrière aux haltères', en: 'Dumbbell rear lateral raise', mus: mus(m2('deltP', 1), m2('deltM', 2), m2('infra', 2), m2('trapMoy', 2), m2('trapInf', 2), m2('rhomb', 2)), cam: { yaw: 150, pitch: 22 },
@@ -916,15 +995,15 @@
           aL: HBH(1), aR: HBH(-1) },
       },
       seq: [['a', 0.3, 1.3], ['b', 0.5, 1.3]] },
-    { id: 'e0292', lib: true, name: 'Rowing unilatéral buste penché à l’haltère', en: 'Dumbbell one arm bent-over row', side: true, mus: { latR: 1, grandRondR: 1, deltPR: 1, trapMoyR: 2, rhombR: 2, bicepsR: 2, brachR: 2, brachioR: 2 }, cam: { yaw: -100, pitch: 15 },
-      props: [dbIn('R'), fn(() => bench(-0.62, 0.62, 0.45, { x: 0.17 }))],
+    { id: 'e0292', lib: true, sol: 'pieds', name: 'Rowing unilatéral buste penché à l’haltère', en: 'Dumbbell one arm bent-over row', side: true, mus: { latR: 1, grandRondR: 1, deltPR: 1, trapMoyR: 2, rhombR: 2, bicepsR: 2, brachR: 2, brachioR: 2 }, cam: { yaw: -100, pitch: 15 },
+      props: [dbIn('R'), fn(() => bench(-0.62, 0.62, 0.38, { x: 0.17 }))],
       poses: {
-        a: { float: true, pelvis: [0, 0.98, -0.18], rot: [78, -6, 0], neck: [-20, 0, 0],
-          lL: KN(1, { d: [0.02, -1, 0.05] }), lR: flatF(-0.30, -0.10, { p: [-0.3, 0, 1] }),
-          aL: { at: [0.20, 0.49, 0.36], hand: 'flat', hdir: [0, 0, 1], p: [0.5, 0, -1] }, aR: grip([-0.20, 0.50, 0.30], [0, -1, 0], [1, 0, 0], { p: [-0.3, 0, -1] }) },
-        b: { float: true, pelvis: [0, 0.98, -0.18], rot: [78, -6, 0], neck: [-20, 0, 0],
-          lL: KN(1, { d: [0.02, -1, 0.05] }), lR: flatF(-0.30, -0.10, { p: [-0.3, 0, 1] }),
-          aL: { at: [0.20, 0.49, 0.36], hand: 'flat', hdir: [0, 0, 1], p: [0.5, 0, -1] }, aR: grip([-0.24, 0.92, 0.02], [0, -1, 0], [1, 0, 0], { p: [-0.2, 1, -0.6] }) },
+        a: { float: true, pelvis: [0, 0.91, -0.18], rot: [78, -6, 0], neck: [-20, 0, 0],
+          lL: KN(1, { d: [0.02, -1, 0.05], foot: 60, toes: -10 }), lR: flatF(-0.24, -0.12, { p: [-0.3, 0, 1] }),
+          aL: { at: [0.20, 0.42, 0.36], hand: 'flat', hdir: [0, 0, 1], p: [0.5, 0, -1] }, aR: grip([-0.20, 0.43, 0.30], [0, -1, 0], [1, 0, 0], { p: [-0.3, 0, -1] }) },
+        b: { float: true, pelvis: [0, 0.91, -0.18], rot: [78, -6, 0], neck: [-20, 0, 0],
+          lL: KN(1, { d: [0.02, -1, 0.05], foot: 60, toes: -10 }), lR: flatF(-0.24, -0.12, { p: [-0.3, 0, 1] }),
+          aL: { at: [0.20, 0.42, 0.36], hand: 'flat', hdir: [0, 0, 1], p: [0.5, 0, -1] }, aR: grip([-0.27, 0.85, 0.02], [0, -1, 0], [1, 0, 0], { p: [-0.2, 1, -0.6] }) },
       },
       seq: [['a', 0.3, 1.1], ['b', 0.4, 1.1]] },
 
@@ -939,13 +1018,14 @@
       },
       seq: [['a', 0.3, 1.1], ['b', 0.4, 1.1]] },
 
-    { id: 'e0983', lib: true, name: 'Tirage vertical unilatéral à genoux à l’élastique', en: 'Band kneeling one arm pulldown', side: true, mus: { latR: 1, grandRondR: 1, bicepsR: 2, brachR: 2 }, cam: { yaw: 210, pitch: 12 },
-      props: [bandTo('R', [-0.35, 2.4, 1.4]), fn(() => [sph([-0.35, 2.4, 1.4], 0.03, WL_CH, { name: 'ancrage' })])],
+    { id: 'e0983', lib: true, sol: 'pieds', name: 'Tirage vertical unilatéral à genoux à l’élastique', en: 'Band kneeling one arm pulldown', side: true, mus: { latR: 1, grandRondR: 1, bicepsR: 2, brachR: 2 }, cam: { yaw: 210, pitch: 12 },
+      props: [bandTo('R', [-0.325, 2.067, 1.635]), fn(() => [sph([-0.325, 2.067, 1.635], 0.03, WL_CH, { name: 'ancrage' })])],
+      // épaule, coude et main droite dans un même plan parallèle au dos ; ancrage dans ce plan
       poses: {
-        a: { pelvis: [0, 0.62, -0.05], rot: [28, 0, 0], neck: [-6, 0, 0], lL: KN(1), lR: flatF(-0.17, 0.48, { p: [-0.2, 0, 1] }),
-          aL: { grab: { bone: 'UpperLeg_L', h: 0.30, ang: 30, f: 1, tilt: 25 }, p: [0.8, 0, -0.5] }, aR: reach(SH(-1, 1.30, 0.30), [-0.30, 1.85, 0.75], [1, 0, 0], { p: [-1, -0.3, 0] }) },
-        b: { pelvis: [0, 0.62, -0.05], rot: [28, 0, 0], neck: [-6, 0, 0], lL: KN(1), lR: flatF(-0.17, 0.48, { p: [-0.2, 0, 1] }),
-          aL: { grab: { bone: 'UpperLeg_L', h: 0.30, ang: 30, f: 1, tilt: 25 }, p: [0.8, 0, -0.5] }, aR: grip([-0.26, 1.08, 0.26], [0, 1, 0.3], [0.8, 0, 0.3], { p: [-0.6, -1, -0.5] }) },
+        a: { pelvis: [0, 0.504, -0.05], rot: [50, 0, 0], neck: [-14, 0, 0], lL: KS(1), lR: flatF(-0.17, 0.48, { p: [-0.2, 0, 1] }),
+          aL: { grab: { bone: 'UpperLeg_L', h: 0.30, ang: 30, f: 1, tilt: 25 }, p: [0.8, 0, -0.5] }, aR: grip([-0.229, 1.257, 0.79], [-0.065, 0.679, 0.732], [0.705, -0.488, 0.515], { p: [-0.958, -0.195, -0.211] }) },
+        b: { pelvis: [0, 0.504, -0.05], rot: [50, 0, 0], neck: [-14, 0, 0], lL: KS(1), lR: flatF(-0.17, 0.48, { p: [-0.2, 0, 1] }),
+          aL: { grab: { bone: 'UpperLeg_L', h: 0.30, ang: 30, f: 1, tilt: 25 }, p: [0.8, 0, -0.5] }, aR: grip([-0.358, 0.895, 0.401], [0.031, 0.68, 0.733], [0.707, -0.534, 0.465], { p: [-0.958, -0.195, -0.211] }) },
       },
       seq: [['a', 0.3, 1.1], ['b', 0.4, 1.1]] },
 
@@ -961,13 +1041,36 @@
       seq: [['a', 0.3, 1.1], ['b', 0.4, 1.1]] },
 
     { id: 'e0150', lib: true, name: 'Tirage vertical à la barre, poulie haute', en: 'Cable bar lateral pulldown', mus: mus(m2('lat', 1), m2('grandRond', 2), m2('biceps', 2), m2('brach', 2)), cam: { yaw: 200, pitch: 10 },
-      props: [fn(() => [MESH('lat', [0, 0, 0.40], { part: 'frame' }), MESH('lat', [0, 0.11, 0.40], { part: 'genoux' }), hid(box([0, 0.44, -0.01], [0.26, 0.07, 0.47], PAD, { name: 'siège' }))]), fn((C) => { const a = C.hand('L').grip, b = C.hand('R').grip; const m = C.mul(C.add(a, b), 0.5); const u = C.norm(C.sub(a, b));
+      props: [PILE('lat', [0, 0, 0.40], (C, pr) => [tire(C, pr, [0, 2.07, 0.103])], [[0, 0.528, 2.07, 0.50]]), fn(() => [MESH('lat', [0, 0, 0.40], { part: 'frame' }), MESH('lat', [0, 0.11, 0.40], { part: 'genoux' }), hid(box([0, 0.44, -0.01], [0.26, 0.07, 0.47], PAD, { name: 'siège' }))]), fn((C) => { const a = C.hand('L').grip, b = C.hand('R').grip; const m = C.mul(C.add(a, b), 0.5); const u = C.norm(C.sub(a, b));
         return [cyl(C.add(m, C.mul(u, -0.60)), C.add(m, C.mul(u, 0.60)), 0.014, BAR, { held: true, name: 'barre' }), cyl(m, [0, 2.07, 0.103], 0.01, WLJ, { soft: true })]; })],
       poses: {   // 0.11.2 : bassin 9 mm plus haut, les cuisses passent au-dessus du bord avant de la sellette (machine Forma)
         a: { float: true, pelvis: [0, 0.641, 0.000], rot: [-6, 0, 0], neck: [6, 0, 0], lL: flatF(0.22, 0.42), lR: flatF(-0.22, 0.42),
           aL: grip([0.45, 1.906, 0.16], [0, 1, 0.1], [0, -0.1, 1], { p: [1, 0, -0.3] }), aR: grip([-0.45, 1.906, 0.16], [0, 1, 0.1], [0, -0.1, 1], { p: [-1, 0, -0.3] }) },
         b: { float: true, pelvis: [0, 0.641, 0.000], rot: [-10, 0, 0], neck: [10, 0, 0], lL: flatF(0.22, 0.42), lR: flatF(-0.22, 0.42),
           aL: grip([0.42, 1.326, 0.20], [0, 1, 0.1], [0, -0.1, 1], { p: [1, -0.8, -0.3] }), aR: grip([-0.42, 1.326, 0.20], [0, 1, 0.1], [0, -0.1, 1], { p: [-1, -0.8, -0.3] }) },
+      },
+      seq: [['a', 0.3, 1.1], ['b', 0.4, 1.1]] },
+
+    { id: 'e1325', lib: true, name: 'Tirage nuque prise large à la poulie', en: 'Cable wide grip rear pulldown behind neck', mus: mus(m2('lat', 1), m2('grandRond', 1), m2('biceps', 2), m2('brach', 2), m2('brachio', 2), m2('rhomb', 2), m2('trapInf', 2)), cam: { yaw: 200, pitch: 10 },
+      props: [PILE('lat', [0, 0, 0.40], (C, pr) => [tire(C, pr, [0, 2.07, 0.103])], [[0, 0.528, 2.07, 0.50]]), fn(() => [MESH('lat', [0, 0, 0.40], { part: 'frame' }), MESH('lat', [0, 0.11, 0.40], { part: 'genoux' }), hid(box([0, 0.44, -0.01], [0.26, 0.07, 0.47], WL_VI, { name: 'siège' }))]), fn((C) => { const a = C.hand('L').grip, b = C.hand('R').grip; const m = C.mul(C.add(a, b), 0.5); const u = C.norm(C.sub(a, b));
+        return [cyl(C.add(m, C.mul(u, -0.62)), C.add(m, C.mul(u, 0.62)), 0.014, BAR, { held: true, name: 'barre' }), cyl(m, [0, 2.07, 0.103], 0.01, WLJ, { soft: true })]; })],
+      /* Buste et tête penchés en avant : la barre et son câble descendent derrière la tête sans la toucher. */
+      poses: {
+        a: { float: true, pelvis: [0, 0.65, 0.000], rot: [16, 0, 0], neck: [10, 0, 0], lL: flatF(0.22, 0.42), lR: flatF(-0.22, 0.42),
+          aL: grip([0.5, 1.72, 0.05], [0.3, 1, -0.05], [0, 0.05, 1], { p: [1, 0, -0.3] }), aR: grip([-0.5, 1.72, 0.05], [-0.3, 1, -0.05], [0, 0.05, 1], { p: [-1, 0, -0.3] }) },
+        b: { float: true, pelvis: [0, 0.65, 0.000], rot: [16, 0, 0], neck: [14, 0, 0], lL: flatF(0.22, 0.42), lR: flatF(-0.22, 0.42),
+          aL: grip([0.46, 1.25, -0.02], [0, 1, 0], [0, 0, 1], { p: [1, -0.8, -0.2] }), aR: grip([-0.46, 1.25, -0.02], [0, 1, 0], [0, 0, 1], { p: [-1, -0.8, -0.2] }) },
+      },
+      seq: [['a', 0.3, 1.1], ['b', 0.4, 1.1]] },
+
+    { id: 'e2616', lib: true, name: 'Tirage vertical à la poignée en V', en: 'Cable lateral pulldown with v-bar', mus: mus(m2('lat', 1), m2('grandRond', 1), m2('biceps', 2), m2('brach', 2), m2('brachio', 2), m2('rhomb', 2), m2('trapMoy', 2), m2('deltP', 2)), cam: { yaw: 200, pitch: 10 },
+      props: [PILE('lat', [0, 0, 0.40], (C, pr) => [tire(C, pr, [0, 2.07, 0.103])], [[0, 0.528, 2.07, 0.50]]), fn(() => [MESH('lat', [0, 0, 0.40], { part: 'frame' }), MESH('lat', [0, 0.11, 0.40], { part: 'genoux' }), hid(box([0, 0.44, -0.01], [0.26, 0.07, 0.47], WL_VI, { name: 'siège' }))]), fn((C) => { const a = C.hand('L'), b = C.hand('R'); const m = C.mul(C.add(a.grip, b.grip), 0.5); const tip = C.add(m, C.mul(C.norm(C.sub([0, 2.07, 0.103], m)), 0.12));
+        return [...[a, b].flatMap((h) => [cyl(C.add(h.grip, C.mul(h.across, 0.06)), C.add(h.grip, C.mul(h.across, -0.06)), 0.015, SOMBRE, { held: true, name: 'poignée' }), cyl(h.grip, tip, 0.012, BAR, { held: true })]), cyl(tip, [0, 2.07, 0.103], 0.01, WLJ, { soft: true })]; })],
+      poses: {
+        a: { float: true, pelvis: [0, 0.641, 0.000], rot: [-2, 0, 0], neck: [2, 0, 0], lL: flatF(0.22, 0.40), lR: flatF(-0.22, 0.40),
+          aL: grip([0.07, 1.73, 0.14], [0, 1, 0.1], [-1, 0, 0], { p: [0.6, -0.3, 0.8] }), aR: grip([-0.07, 1.73, 0.14], [0, 1, 0.1], [1, 0, 0], { p: [-0.6, -0.3, 0.8] }) },
+        b: { float: true, pelvis: [0, 0.641, 0.000], rot: [-14, 0, 0], neck: [10, 0, 0], lL: flatF(0.22, 0.40), lR: flatF(-0.22, 0.40),
+          aL: grip([0.07, 1.2, 0.17], [0, 1, 0.15], [-1, 0, 0], { p: [0.8, -1, -0.4] }), aR: grip([-0.07, 1.2, 0.17], [0, 1, 0.15], [1, 0, 0], { p: [-0.8, -1, -0.4] }) },
       },
       seq: [['a', 0.3, 1.1], ['b', 0.4, 1.1]] },
 
@@ -984,7 +1087,7 @@
       seq: [['r', 0.4, 1.2], ['b', 0.4, 1.2], ['r', 0.4, 1.2], ['a', 0.4, 1.2]] },   // un bras après l'autre : chaque bras revient au repos avant que l'autre parte
 
     { id: 'e0861', lib: true, interp: 'fk', name: 'Tirage horizontal assis à la poulie', en: 'Cable seated row', mus: mus(m2('lat', 1), m2('grandRond', 1), m2('deltP', 2), m2('biceps', 2), m2('brachio', 2), m2('trapMoy', 2), m2('rhomb', 2)), cam: { yaw: 230, pitch: 10 },
-      props: [fn(() => [MESH('rowc', [0, 0, 0.66]), hid(box([0, 0.475, -0.14], [0.26, 0.07, 0.77], PAD, { name: 'banc' }))]),
+      props: [PILE('rowc', [0, 0, 0.66], (C, pr) => [tire(C, pr, [0, 0.585, 1.205])], [[0, 0.528, 2.07, 0.98]]), fn(() => [MESH('rowc', [0, 0, 0.66], { part: 'frame' }), hid(box([0, 0.475, -0.14], [0.26, 0.07, 0.77], PAD, { name: 'banc' }))]),
         fn((C) => { const a = C.hand('L').grip, b = C.hand('R').grip; const m = C.mul(C.add(a, b), 0.5); const fw = C.norm(C.sub([0, 0.585, 1.205], m)); const tip = C.add(m, C.mul(fw, 0.12));
           return [cyl(C.add(a, C.mul(C.hand('L').across, 0.06)), C.add(a, C.mul(C.hand('L').across, -0.06)), 0.015, SOMBRE, { held: true, name: 'poignée' }), cyl(C.add(b, C.mul(C.hand('R').across, 0.06)), C.add(b, C.mul(C.hand('R').across, -0.06)), 0.015, SOMBRE, { held: true, name: 'poignée' }),
             cyl(a, tip, 0.012, BAR, { held: true }), cyl(b, tip, 0.012, BAR, { held: true }), cyl(tip, [0, 0.585, 1.205], 0.01, WLJ, { soft: true })]; })],
@@ -996,6 +1099,20 @@
         b: { float: true, pelvis: [0, 0.666, -0.040], rot: [-8, 0, 0], neck: [6, 0, 0],
           lL: { at: [0.13, 0.261, 0.632], foot: { toe: [0, 0.887, 0.462], up: [0, 0.462, -0.887] }, p: [0.2, 1, 0] }, lR: { at: [-0.13, 0.261, 0.632], foot: { toe: [0, 0.887, 0.462], up: [0, 0.462, -0.887] }, p: [-0.2, 1, 0] },
           aL: grip([0.08, 0.86, 0.15], [0, -0.27, 1], [-1, 0, 0], { p: [0.6, -0.4, -1] }), aR: grip([-0.08, 0.86, 0.15], [0, -0.27, 1], [1, 0, 0], { p: [-0.6, -0.4, -1] }) },
+      },
+      seq: [['a', 0.3, 1.2], ['b', 0.4, 1.2]] },
+
+    { id: 'e0218', lib: true, interp: 'fk', name: 'Tirage horizontal prise large assis à la poulie', en: 'Cable seated wide-grip row', mus: mus(m2('lat', 1), m2('grandRond', 1), m2('deltP', 1), m2('infra', 1), m2('biceps', 2), m2('brach', 2), m2('brachio', 2), m2('trapMoy', 2), m2('rhomb', 2)), cam: { yaw: 230, pitch: 10 },
+      props: [PILE('rowc', [0, 0, 0.66], (C, pr) => [tire(C, pr, [0, 0.585, 1.205])], [[0, 0.528, 2.07, 0.98]]), fn(() => [MESH('rowc', [0, 0, 0.66], { part: 'frame' }), hid(box([0, 0.475, -0.14], [0.26, 0.07, 0.77], WL_VI, { name: 'banc' }))]),
+        fn((C) => { const a = C.hand('L').grip, b = C.hand('R').grip; const m = C.mul(C.add(a, b), 0.5); const u = C.norm(C.sub(a, b));
+          return [cyl(C.add(m, C.mul(u, -0.50)), C.add(m, C.mul(u, 0.50)), 0.014, BAR, { held: true, name: 'barre' }), cyl(m, [0, 0.585, 1.205], 0.01, WLJ, { soft: true })]; })],
+      poses: {
+        a: { float: true, pelvis: [0, 0.666, -0.040], rot: [22, 0, 0], neck: [-12, 0, 0],
+          lL: { at: [0.13, 0.261, 0.632], foot: { toe: [0, 0.887, 0.462], up: [0, 0.462, -0.887] }, p: [0.2, 1, 0] }, lR: { at: [-0.13, 0.261, 0.632], foot: { toe: [0, 0.887, 0.462], up: [0, 0.462, -0.887] }, p: [-0.2, 1, 0] },
+          aL: grip([0.4, 0.84, 0.76], [0.1, -0.2, 1], [0, -1, -0.2], { p: [1, 0, -0.2] }), aR: grip([-0.4, 0.84, 0.76], [-0.1, -0.2, 1], [0, -1, -0.2], { p: [-1, 0, -0.2] }) },
+        b: { float: true, pelvis: [0, 0.666, -0.040], rot: [-6, 0, 0], neck: [4, 0, 0],
+          lL: { at: [0.13, 0.261, 0.632], foot: { toe: [0, 0.887, 0.462], up: [0, 0.462, -0.887] }, p: [0.2, 1, 0] }, lR: { at: [-0.13, 0.261, 0.632], foot: { toe: [0, 0.887, 0.462], up: [0, 0.462, -0.887] }, p: [-0.2, 1, 0] },
+          aL: grip([0.4, 0.97, 0.12], [-0.2, -0.1, 1], [0, -1, -0.1], { p: [1, 0.1, -0.7] }), aR: grip([-0.4, 0.97, 0.12], [0.2, -0.1, 1], [0, -1, -0.1], { p: [-1, 0.1, -0.7] }) },
       },
       seq: [['a', 0.3, 1.2], ['b', 0.4, 1.2]] },
 
@@ -1023,7 +1140,8 @@
       seq: [['a', 0.3, 1.2], ['b', 0.4, 1.2]] },
 
     { id: 'e0017', lib: true, name: 'Traction assistée', en: 'Assisted pull-up', mus: mus(m2('lat', 1), m2('grandRond', 1), m2('trapMoy', 2), m2('trapInf', 2), m2('rhomb', 2), m2('biceps', 2), m2('brach', 2)), cam: { yaw: 200, pitch: 8 },
-      props: [fn(() => [MESH('chin', [0, 0, 0.30], { part: 'frame', s: 0.94, held: true })]),
+      /* Assistance : la pile descend quand le corps (et le plateau) monte. */
+      props: [PILE('chin', [0, 0, 0.30], came({ plateau: 0.40 }), [[0, 0.547, 1.50, 0.75]], 0.94), fn(() => [MESH('chin', [0, 0, 0.30], { part: 'frame', s: 0.94, held: true })]),
         /* Modèle « Intenza DL12 Assisted Chin/Dip » : le plateau des genoux tourne autour de son axe (y 0,975, z -0,124 dans le modèle). */
         fn((C) => { const K = C.mul(C.add(C.bone('LowerLeg_L').at([0, -0.08, 0.06]), C.bone('LowerLeg_R').at([0, -0.08, 0.06])), 0.5); const P = [0, 0.975 * 0.94, 0.30 - 0.124 * 0.94];
           const r = 0.391 * 0.94; const a = Math.PI - Math.asin(Math.max(-1, Math.min(1, (K[1] - P[1]) / r))) - Math.atan2(0.085, -0.382);   // le plateau suit la hauteur des genoux
@@ -1182,9 +1300,47 @@
       },
       seq: [['a', 0.3, 1.1], ['b', 0.3, 1.1]] },
 
+    { id: 'e0207', lib: true, interp: 'arc', name: 'Extension triceps prise inversée à la poulie haute', en: 'Cable reverse-grip pushdown', mus: mus(m2('triLat', 1), m2('triMed', 2), m2('triLong', 2)), cam: { yaw: 70, pitch: 8 },
+      /* Barre courte tenue à deux mains, paumes vers le haut (supination) ; coudes au corps, seuls les avant-bras descendent. */
+      props: [tower(0, 0.75, 2.3, { hp: 2.15 }), fn((C) => { const a = C.hand('L').grip, b = C.hand('R').grip; const m = C.mul(C.add(a, b), 0.5); const u = C.norm(C.sub(a, b));
+        return [cyl(C.add(m, C.mul(u, -0.28)), C.add(m, C.mul(u, 0.28)), 0.014, BAR, { held: true, name: 'barre' }), cyl(m, [0, 2.15, 0.67], 0.01, WLJ, { soft: true }), sph([0, 2.15, 0.67], 0.04, POULIE, { name: 'poulie' })]; })],
+      poses: (() => { const base = { pelvis: [0, 0.91, -0.02], rot: [8, 0, 0], neck: [-6, 0, 0], lL: flatF(0.14, 0.0), lR: flatF(-0.14, 0.0) };
+        /* Cibles des mains calculées coude fixe (th : flexion) ; interp 'arc' et paume à peine tournée (0.07) : les mains gardent leur écart sur la barre (2,4 mm au plus). */
+        const A = (s, th, k) => { const c = Math.cos(th * D2R), n = Math.sin(th * D2R); const d = [0, 0.17 * n - 0.985 * c, 0.17 * c + 0.985 * n];
+          return { at: [s * (0.23 + 0.002 * k), 1.08 + 0.31 * d[1], 0.16 + 0.31 * d[2]], hand: { d, n: [s * -0.07 * k, 0.985 * n + 0.17 * c, 0.985 * c - 0.17 * n] }, close: 1, p: [0, 0, -1] }; };
+        return { a: Object.assign({}, base, { aL: A(1, 105, 1), aR: A(-1, 105, 1) }), b: Object.assign({}, base, { aL: A(1, 5, -1), aR: A(-1, 5, -1) }) }; })(),
+      seq: [['a', 0.3, 1.1], ['b', 0.3, 1.1]] },
+
+    { id: 'e0194', lib: true, interp: 'fk', name: 'Extension triceps au-dessus de la tête à la corde, poulie', en: 'Cable overhead triceps extension (rope attachment)', mus: mus(m2('triLong', 1), m2('triLat', 2), m2('triMed', 2)), cam: { yaw: 60, pitch: 8 },
+      /* Dos à la poulie basse : bras fixes près de la tête, les avant-bras montent ; le câble passe derrière le dos. */
+      props: [tower(0, -1.10, 2.2, { hp: 0.31 }), fn((C) => { const a = C.hand('L').grip, b = C.hand('R').grip, P = [0, 0.31, -1.02]; const m = C.mul(C.add(a, b), 0.5); const j = C.add(m, C.mul(C.norm(C.sub(P, m)), Math.sqrt(0.0676 - C.dot(C.sub(a, m), C.sub(a, m)))));
+        return [...[a, b].flatMap((g) => { const e = C.add(g, C.mul(C.norm(C.sub(g, j)), 0.06)); return [cyl(e, j, 0.012, BAR, { held: true, name: 'corde' }), sph(e, 0.02, BAR, { held: true })]; }),
+          cyl(j, P, 0.01, WLJ, { soft: true }), sph(P, 0.035, POULIE, { name: 'poulie' })]; })],
+      poses: (() => { const base = { pelvis: [0, 0.91, 0], rot: [6, 0, 0], neck: [0, 0, 0], lL: flatF(0.13, 0.12), lR: flatF(-0.13, -0.12) };
+        /* Bras fixe (u), avant-bras plié vers l'arrière et un peu vers la nuque (14°) : sans ce décalage, la rotation du bras passe 180° pendant la montée et la peau de l'épaule saute sur le pectoral. */
+        const A = (s, th) => { const u = norm([s * -0.05, 1, 0.1]), w = ortho(rotY([0, 0, -1], s * 14), u), c = Math.cos(th * D2R), n = Math.sin(th * D2R);
+          const f = add(mul(u, c), mul(w, n)); return { db: u, eb: f, hand: { db: f, nb: mul(cross(w, u), -s) }, close: 1, p: mul(w, -1) }; };
+        return { a: Object.assign({}, base, { aL: A(1, 125), aR: A(-1, 125) }), b: Object.assign({}, base, { aL: A(1, 4), aR: A(-1, 4) }) }; })(),
+      seq: [['a', 0.3, 1.1], ['b', 0.3, 1.2]] },
+
+    { id: 'e0190', lib: true, interp: 'fk', name: 'Curl unilatéral à la poulie', en: 'Cable one arm curl', side: true, mus: { bicLongR: 1, bicCourtR: 1, brachR: 2, brachioR: 2 }, cam: { yaw: -50, pitch: 8 },
+      /* Face à la poulie basse, une poignée dans la main droite, paume vers le haut ; bras fixe contre le flanc. */
+      props: [tower(-0.38, 0.85, 2.2, { hp: 0.31 }), cableTo('R', [-0.38, 0.31, 0.77])],
+      poses: (() => { const base = { pelvis: [0, 0.92, 0], lL: flatF(0.13, 0.02), lR: flatF(-0.13, 0.02), aL: { db: [0.20, -1, 0.02], eb: [0.10, -1, 0.15] } }; const U = { u: [0.26, -1, 0.06], carry: 0.1, x: { p: [0, 0, -1] } };
+        return { a: Object.assign({}, base, { aR: curlB(-1, 4, U) }), b: Object.assign({}, base, { aR: curlB(-1, 130, U) }) }; })(),
+      seq: [['a', 0.3, 1.1], ['b', 0.3, 1.2]] },
+
+    { id: 'e1636', lib: true, interp: 'fk', name: 'Curl au-dessus de la tête à la poulie', en: 'Cable overhead curl', mus: mus(m2('bicCourt', 1), m2('bicLong', 2), m2('brach', 2)), cam: { yaw: 15, pitch: 4 },
+      /* Debout au centre du vis-à-vis, bras en croix à hauteur d'épaule, paumes vers le haut ; seuls les avant-bras plient, les mains viennent vers la tête. */
+      props: [crossover(1.20, -0.05, 2.0), cableTo('L', [1.15, 2.0, -0.05]), cableTo('R', [-1.15, 2.0, -0.05])],
+      poses: (() => { const base = { pelvis: [0, 0.92, 0], lL: flatF(0.15, 0.02), lR: flatF(-0.15, 0.02) };
+        const X = (s, th) => { const c = Math.cos(th * D2R), n = Math.sin(th * D2R); return { db: [s, 0.05, 0.12], eb: [s * c, n + 0.05 * c, 0.12], hand: { db: [s * c, n + 0.05 * c, 0.12], nb: [-s * n, c, 0] }, close: 1, p: [0, -1, 0] }; };
+        return { a: Object.assign({}, base, { aL: X(1, 4), aR: X(-1, 4) }), b: Object.assign({}, base, { aL: X(1, 125), aR: X(-1, 125) }) }; })(),
+      seq: [['a', 0.3, 1.1], ['b', 0.4, 1.2]] },
+
     { id: 'e0247', lib: true, name: 'Curl poignets à la poulie', en: 'Cable wrist curl', mus: mus(m2('flex', 1)), cam: { yaw: 50, pitch: 15 },
-      props: [fn(() => bench(-0.90, 0.12, 0.45)), tower(0, 1.30, 2.0, { w: 0.6, hp: 0.15 }), fn((C) => { const a = C.hand('L').grip, b = C.hand('R').grip; const m = C.mul(C.add(a, b), 0.5); const u = C.norm(C.sub(a, b));
-        return [cyl(C.add(m, C.mul(u, -0.28)), C.add(m, C.mul(u, 0.28)), 0.014, BAR, { held: true, name: 'barre' }), cyl(m, [0, 0.15, 1.20], 0.01, WLJ, { soft: true }), sph([0, 0.15, 1.20], 0.04, POULIE, { name: 'poulie' })]; })],
+      props: [fn(() => bench(-0.90, 0.12, 0.45)), tower(0, 1.30, 2.0, { w: 0.6, hp: 0.30 }), fn((C) => { const a = C.hand('L').grip, b = C.hand('R').grip; const m = C.mul(C.add(a, b), 0.5); const u = C.norm(C.sub(a, b));
+        return [cyl(C.add(m, C.mul(u, -0.28)), C.add(m, C.mul(u, 0.28)), 0.014, BAR, { held: true, name: 'barre' }), cyl(m, [0, 0.30, 1.22], 0.01, WLJ, { soft: true }), sph([0, 0.30, 1.22], 0.04, POULIE, { name: 'poulie' })]; })],
       poses: {
         a: { float: true, pelvis: [0, 0.606, -0.04], rot: [34, 0, 0], neck: [-14, 0, 0], lL: flatF(0.16, 0.45), lR: flatF(-0.16, 0.45),
           aL: { at: [0.15, 0.68, 0.52], hand: { d: [0, -0.6, 0.8], n: [0, 0.8, 0.6] }, p: [0.3, -1, 0] }, aR: { at: [-0.15, 0.68, 0.52], hand: { d: [0, -0.6, 0.8], n: [0, 0.8, 0.6] }, p: [-0.3, -1, 0] } },
@@ -1310,10 +1466,149 @@
       props: [tower(-0.62, 0.16, 2.2, { hp: 0.31 }), fn((C) => { const A = C.J.ankleL, u = norm(sub(C.J.kneeL, A)), c = add(A, mul(u, 0.06)), e = add(c, [-0.01, 0, 0.055]), P = [-0.54, 0.31, 0.16];
         return [cyl(add(c, mul(u, -0.028)), add(c, mul(u, 0.028)), 0.05, SOMBRE, { soft: true, worn: true, name: 'sangle' }), sph(e, 0.014, BAR, { soft: true, worn: true, name: 'sangle' }), cyl(e, P, 0.01, WLJ, { soft: true }), sph(P, 0.035, POULIE, { name: 'poulie' })]; })],
       poses: {
-        a: { float: true, pelvis: [-0.02, 0.935, 0], lR: flatF(-0.10, 0), lL: { db: [0.14, -1, 0.06], eb: [0.14, -1, 0.04], foot: 0 }, aR: grip([-0.675, 1.15, 0], [-1, 0.1, 0], [0, 0, 1], { close: 0.7, p: [-0.2, -1, -0.6] }), aL: WAI },
-        b: { float: true, pelvis: [-0.02, 0.935, 0], lR: flatF(-0.10, 0), lL: { db: [0.70, -1, 0.06], eb: [0.70, -1, 0.04], foot: 0 }, aR: grip([-0.675, 1.15, 0], [-1, 0.1, 0], [0, 0, 1], { close: 0.7, p: [-0.2, -1, -0.6] }), aL: WAI },
+        a: { float: true, pelvis: [-0.02, 0.935, 0], lR: flatF(-0.10, 0), lL: { db: [0.14, -1, 0.06], eb: [0.14, -1, 0.04], foot: 0 }, aR: grip([-0.695, 1.15, 0.126], [-1, 0.1, 0], [0, 0, 1], { close: 0.3, p: [-0.2, -1, -0.6] }), aL: WAI },
+        b: { float: true, pelvis: [-0.02, 0.935, 0], lR: flatF(-0.10, 0), lL: { db: [0.70, -1, 0.06], eb: [0.70, -1, 0.04], foot: 0 }, aR: grip([-0.695, 1.15, 0.126], [-1, 0.1, 0], [0, 0, 1], { close: 0.3, p: [-0.2, -1, -0.6] }), aL: WAI },
       },
       seq: [['a', 0.3, 1.0], ['b', 0.4, 1.2]] },
+
+    /* Face à la poulie basse, mains de part et d'autre du rail, buste un peu penché : la jambe gauche, sangle à la cheville, part vers l'arrière ; bassin et jambe d'appui fixes. */
+    { id: 'e0228', lib: true, name: 'Extension de hanche debout à la poulie', en: 'Cable standing hip extension', side: true, mus: { gluteL: 1, bicFemL: 2, semiL: 2 }, cam: { yaw: 120, pitch: 8 },
+      props: [tower(0, 0.63, 2.2, { hp: 0.31 }), sangle('L', [0, 0.31, 0.55])],
+      poses: (() => { const base = { float: true, pelvis: [-0.02, 0.935, -0.02], rot: [20, 0, 0], neck: [-12, 0, 0], lR: flatF(-0.10, 0), aL: RAIL(1, 1.22, 0.705), aR: RAIL(-1, 1.12, 0.705) };
+        const J = (th, sh, foot) => ({ d: [0.03, -Math.cos(th * D2R), Math.sin(th * D2R)], e: [0.03, -Math.cos(sh * D2R), Math.sin(sh * D2R)], foot });
+        return { a: Object.assign({}, base, { lL: J(24, -14, -15) }), b: Object.assign({}, base, { lL: J(-36, -46, -15) }) }; })(),
+      seq: [['a', 0.3, 1.1], ['b', 0.4, 1.3]] },
+
+    /* Debout de profil à la poulie basse, sangle à la cheville de la jambe côté poulie (gauche) : elle revient vers l'axe et croise devant la jambe d'appui ; la main gauche tient le rail de la colonne. */
+    { id: 'e0168', lib: true, name: 'Adduction de hanche à la poulie', en: 'Cable hip adduction', side: true, mus: { pectineL: 1, longAddL: 1, grandAddL: 1, gracileL: 1 }, cam: { yaw: -20, pitch: 8 },
+      props: [tower(0.74, 0.16, 2.2, { hp: 0.31 }), sangle('L', [0.66, 0.31, 0.16], 90)],
+      poses: (() => { const base = { float: true, pelvis: [-0.02, 0.935, 0], lR: flatF(-0.10, 0), aL: grip([0.815, 1.22, 0.126], [1, 0.1, 0], [0, 0, 1], { close: 0.3, p: [0.2, -1, -0.6] }),
+          aR: { on: ['hipR', [-0.12, 0.15, -0.06], 'Hips'], pb: [-1, 0, -0.5], hand: { bone: 'Hips', dl: [0, -0.5, 1], nl: [1, 0, 0.2] } } };
+        return { a: Object.assign({}, base, { lL: { db: [0.46, -1, 0.14], eb: [0.46, -1, 0.10], foot: 0 } }), b: Object.assign({}, base, { lL: { db: [-0.24, -1, 0.42], eb: [-0.24, -1, 0.34], foot: 0 } }) }; })(),
+      seq: [['a', 0.3, 1.2], ['b', 0.4, 1.2]] },
+
+    /* Face à la poulie basse, mains de part et d'autre du rail : cuisse gauche immobile, seul le genou plie (sangle à la cheville). */
+    { id: 'wl36', st: false, name: 'Leg curl debout à la poulie basse', en: 'Cable standing leg curl', side: true, leaf: 'fessiers-ischios', p: 'hamstrings', s: ['calves'], mus: { bicFemL: 1, semiL: 1, gastroMedL: 2, gastroLatL: 2 }, cam: { yaw: 125, pitch: 8 },
+      props: [tower(0, 0.54, 2.2, { hp: 0.31 }), sangle('L', [0, 0.31, 0.46])],
+      poses: (() => { const base = { float: true, pelvis: [-0.02, 0.935, 0], rot: [8, 0, 0], neck: [-6, 0, 0], lR: flatF(-0.10, 0), aL: RAIL(1, 1.22, 0.615), aR: RAIL(-1, 1.12, 0.615) };
+        const J = (k, foot) => ({ d: [0.03, -1, 0.07], e: [0.03, -Math.cos((4 - k) * D2R), Math.sin((4 - k) * D2R)], foot });
+        return { a: Object.assign({}, base, { lL: J(16, -15) }), b: Object.assign({}, base, { lL: J(95, -15) }) }; })(),
+      seq: [['a', 0.3, 1.1], ['b', 0.4, 1.3]] },
+
+    /* Un pas vers l'avant, descente jusqu'au genou arrière près du sol, retour debout ; la jambe gauche avance, le pied droit reste en appui. */
+    { id: 'e0054', lib: true, name: 'Fente à la barre', en: 'Barbell lunge', side: true, mus: { gluteL: 1, vasteLatL: 1, vasteMedL: 1, droitFemL: 2 }, cam: { yaw: 70, pitch: 8 },
+      props: [barbell()], poses: FENTE(BDOS), seq: FENTE_SEQ },
+
+    { id: 'e0336', lib: true, name: 'Fente aux haltères', en: 'Dumbbell lunge', side: true, mus: { gluteL: 1, vasteLatL: 1, vasteMedL: 1, droitFemL: 2 }, cam: { yaw: 70, pitch: 8 },
+      props: dbs(), poses: FENTE((s, y, z) => HPEND(s, 0.31, y, z)), seq: FENTE_SEQ },
+
+    { id: 'e0413', lib: true, name: 'Squat aux haltères', en: 'Dumbbell squat', mus: mus(m2('vasteLat', 1), m2('vasteMed', 1), m2('droitFem', 2), m2('glute', 1)), cam: { yaw: 40, pitch: 8 },
+      props: dbs(),
+      poses: (() => { const J = (s) => flatF(s * 0.13, 0.02, { toe: [s * 0.15, 0, 1], p: [s * 0.25, 0, 1] });
+        return { a: { pelvis: [0, 0.915, 0], rot: [5, 0, 0], neck: [-4, 0, 0], lL: J(1), lR: J(-1), aL: HPEND(1, 0.31, 0.68, 0.04), aR: HPEND(-1, 0.31, 0.68, 0.04) },
+          b: { pelvis: [0, 0.50, -0.24], rot: [35, 0, 0], neck: [-20, 0, 0], lL: J(1), lR: J(-1), aL: HPEND(1, 0.36, 0.19, 0.06), aR: HPEND(-1, 0.36, 0.19, 0.06) } }; })(),
+      seq: [['a', 0.5, 1.3], ['b', 0.3, 1.3]] },
+
+    { id: 'Plie_Dumbbell_Squat', lib: true, name: 'Squat plié avec haltère', en: 'Plie dumbbell squat', mus: mus(m2('vasteLat', 1), m2('vasteMed', 1), m2('droitFem', 2), m2('glute', 1), m2('grandAdd', 2)), cam: { yaw: 25, pitch: 8 },
+      props: [HVERT()],
+      poses: (() => { const J = (s) => flatF(s * 0.36, 0.02, { toe: [s * 0.75, 0, 1], p: [s * 1.05, 0, 1] });
+        return { a: { pelvis: [0, 0.87, 0], rot: [4, 0, 0], neck: [-4, 0, 0], lL: J(1), lR: J(-1), aL: HV(1, 0.665, 0.23), aR: HV(-1, 0.665, 0.23) },
+          b: { pelvis: [0, 0.55, -0.20], rot: [22, 0, 0], neck: [-14, 0, 0], lL: J(1), lR: J(-1), aL: HV(1, 0.32, 0.12), aR: HV(-1, 0.32, 0.12) } }; })(),
+      seq: [['a', 0.5, 1.3], ['b', 0.3, 1.3]] },
+
+    { id: 'e0124', lib: true, name: 'Squat pieds écartés à la barre', en: 'Barbell wide squat', mus: mus(m2('vasteLat', 1), m2('vasteMed', 1), m2('droitFem', 2), m2('grandAdd', 1), m2('longAdd', 1), m2('gracile', 1), m2('pectine', 1), m2('glute', 2), m2('bicFem', 2), m2('semi', 2)), cam: { yaw: 30, pitch: 8 },
+      props: [barbell()],
+      poses: (() => { const J = (s) => flatF(s * 0.34, 0.02, { toe: [s * 0.65, 0, 1], p: [s * 1.0, 0, 1] });
+        return { a: { pelvis: [0, 0.88, 0], rot: [6, 0, 0], neck: [-4, 0, 0], lL: J(1), lR: J(-1), aL: BDOS(1), aR: BDOS(-1) },
+          b: { pelvis: [0, 0.48, -0.17], rot: [32, 0, 0], neck: [-20, 0, 0], lL: J(1), lR: J(-1), aL: BDOS(1), aR: BDOS(-1) } }; })(),
+      seq: [['a', 0.5, 1.3], ['b', 0.3, 1.3]] },
+
+    /* Charnière de hanche de e0085, barre sur les trapèzes : dos droit, genoux un peu fléchis. */
+    { id: 'e0044', lib: true, name: 'Good morning à la barre', en: 'Barbell good morning', mus: mus(m2('bicFem', 1), m2('semi', 1), m2('glute', 1), m2('low', 2)), cam: { yaw: 125, pitch: 8 },
+      props: [barbell()],
+      poses: {
+        a: { pelvis: [0, 0.92, 0], rot: [5, 0, 0], neck: [-4, 0, 0], lL: flatF(0.12, 0.02), lR: flatF(-0.12, 0.02), aL: BDOS(1), aR: BDOS(-1) },
+        b: { pelvis: [0, 0.86, -0.25], rot: [74, 0, 0], neck: [-28, 0, 0], lL: flatF(0.12, 0.02, { p: [0, 0, 1] }), lR: flatF(-0.12, 0.02, { p: [0, 0, 1] }), aL: BDOS(1), aR: BDOS(-1) },
+      },
+      seq: [['a', 0.5, 1.5], ['b', 0.3, 1.4]] },
+
+    /* À quatre pattes, bras tendus : la cuisse gauche part vers l'arrière jusqu'à l'horizontale, genou à 90° du début à la fin ; mains, genou droit et bassin fixes. */
+    { id: 'Glute_Kickback', lib: true, name: 'Kickback fessier', en: 'Glute kickback', side: true, sol: true, mus: { gluteL: 1 }, cam: { yaw: 115, pitch: 15 },
+      poses: (() => { const M = (s) => ({ at: [s * 0.21, 0.03, 0.44], hand: 'flat', hdir: [0, 0, 1], p: [s * 0.3, 0, -1] }); const PA = (s) => KN(s, { e: [0, -0.08, -1], foot: 54, toes: -20 });   // tibia et pied poussés sous le sol : le sol invisible les pose, dessus du pied à plat
+        const base = { pelvis: [0, 0.49, 0], rot: [75, 0, 0], neck: [-12, 0, 0], lR: PA(-1), aL: M(1), aR: M(-1) };
+        const J = (th, foot) => ({ d: [0.02, -Math.cos(th * D2R), -Math.sin(th * D2R)], e: [0, Math.sin(th * D2R), -Math.cos(th * D2R)], foot });
+        return { a: Object.assign({}, base, { lL: PA(1) }), b: Object.assign({}, base, { lL: J(88, 15) }) }; })(),
+      seq: [['a', 0.3, 1.2], ['b', 0.5, 1.3]] },
+
+    /* Couché sur le côté droit (tête vers +z, ventre vers +x), coude droit au sol et tête dans la main, main gauche au sol devant le buste : la jambe gauche tendue monte, orteils vers l'avant. */
+    { id: 'e0710', lib: true, name: 'Abduction de hanche au sol', en: 'Side hip abduction', side: true, mus: { moyFessL: 1, tflL: 2 }, cam: { yaw: 75, pitch: 28 },
+      poses: (() => { const base = { float: true, pelvis: [0, 0.212, 0], rot: [90, 0, 0, 90], lumbar: [0, 12, 0], chest: [0, 13, 0], neck: [0, 15, 0],
+          lR: { d: [0, -0.045, -1], p: [1, 0, 0], foot: 5 },
+          aR: grip([-0.02, 0.41, 0.72], [-0.17, 0.74, 0.65], [0, 0.66, -0.75], { close: 0.1, p: [0.067, -0.08, 0.281] }),
+          aL: { at: [0.32, 0.03, 0.32], hand: 'flat', hdir: [1, 0, 0.5], p: [0.3, 0.5, -1] } };
+        const J = (th) => ({ d: [0, Math.sin(th * D2R), -Math.cos(th * D2R)], p: [1, 0, 0], foot: 5 });
+        return { a: Object.assign({}, base, { lL: J(-4) }), b: Object.assign({}, base, { lL: J(38) }) }; })(),
+      seq: [['a', 0.3, 1.2], ['b', 0.5, 1.3]] },
+
+    /* Pieds très écartés, pointes et genoux ouverts, mains entre les cuisses : la barre monte à la verticale devant les tibias, buste plus droit qu'en e0032, disques au sol en bas. */
+    { id: 'e0117', lib: true, name: 'Soulevé de terre sumo à la barre', en: 'Barbell sumo deadlift', mus: mus(m2('vasteLat', 1), m2('vasteMed', 1), m2('grandAdd', 1), m2('longAdd', 1), m2('glute', 1), m2('low', 1), m2('droitFem', 2), m2('gracile', 2), m2('pectine', 2), m2('bicFem', 2), m2('semi', 2), m2('trapSup', 2), m2('flex', 2)), cam: { yaw: 35, pitch: 8 },
+      props: [barbell()],
+      poses: (() => { const J = (s) => flatF(s * 0.42, 0.02, { toe: [s * 0.75, 0, 1], p: [s * 1.05, 0, 1] });
+        const P = (y, z, rot, neck, by, bz) => { const A = (s) => grip([s * 0.16, by, bz], [0, -1, 0], [0, 0, -1], { p: [s * 0.3, 0, -1] });
+          return { pelvis: [0, y, z], rot: [rot, 0, 0], neck: [neck, 0, 0], lL: J(1), lR: J(-1), aL: A(1), aR: A(-1) }; };
+        return { a: P(0.86, 0, 4, -4, 0.672, 0.17), m: P(0.73, -0.11, 30, -16, 0.475, 0.195), b: P(0.565, -0.21, 50, -25, 0.20, 0.12) }; })(),
+      seq: [['a', 0.5, 0.8], ['m', 0, 0.7], ['b', 0.5, 0.7], ['m', 0, 0.8]] },
+
+    /* Buste penché à 55°, jambes un peu fléchies et immobiles : la barre part sous les épaules, devant les genoux, et arrive contre le ventre, coudes le long du buste. */
+    { id: 'e0027', lib: true, name: 'Rowing buste penché à la barre', en: 'Barbell bent over row', mus: mus(m2('lat', 1), m2('grandRond', 1), m2('deltP', 1), m2('trapMoy', 2), m2('rhomb', 2), m2('biceps', 2), m2('brach', 2), m2('brachio', 2)), cam: { yaw: 140, pitch: 25 },
+      props: [barbell()],
+      poses: PENCHE((s) => grip([s * 0.26, 0.45, 0.20], [0, -1, 0], [0, 0, -1], { p: [s * 0.3, 0, -1] }),
+        (s) => grip([s * 0.26, 0.83, 0.045], [0, -0.82, 0.57], [0, -0.57, -0.82], { p: [s * 0.2, 1, -0.6] })),
+      seq: [['a', 0.3, 1.1], ['b', 0.4, 1.1]] },
+
+    /* Même geste que e0027, un haltère dans chaque main, paumes face à face : les haltères passent à côté des cuisses et finissent de chaque côté du ventre. */
+    { id: 'e0293', lib: true, name: 'Rowing buste penché aux haltères', en: 'Dumbbell bent over row', mus: mus(m2('lat', 1), m2('grandRond', 1), m2('deltP', 1), m2('trapMoy', 2), m2('rhomb', 2), m2('biceps', 2), m2('brach', 2), m2('brachio', 2)), cam: { yaw: 140, pitch: 25 },
+      props: dbs(),
+      poses: PENCHE((s) => grip([s * 0.29, 0.45, 0.17], [s * 0.15, -1, 0], [-s, 0, 0], { p: [s * 0.3, 0, -1] }),
+        (s) => grip([s * 0.30, 0.83, 0.03], [0, -0.92, 0.38], [-s, 0, 0], { p: [s * 0.2, 1, -0.6] })),
+      seq: [['a', 0.3, 1.1], ['b', 0.4, 1.1]] },
+
+    /* ---------- Trapèzes et rowings verticaux (lot D2) ---------- */
+    /* Mains serrées : la barre monte à la verticale devant le buste jusque sous le menton, coudes plus hauts que les mains. */
+    { id: 'e0120', lib: true, name: 'Tirage menton (rowing debout) à la barre', en: 'Barbell upright row', mus: mus(m2('trapSup', 1), m2('trapInf', 2), m2('deltM', 2), m2('deltA', 2), m2('biceps', 2), m2('brach', 2), m2('brachio', 2)), cam: { yaw: 145, pitch: 10 },
+      props: [barbell()],
+      poses: DEBOUT((s) => grip([s * 0.10, 0.745, 0.18], [-s * 0.1, -1, 0], [0, 0, -1], { p: [s * 0.8, 0, -0.6] }),
+        (s) => grip([s * 0.10, 1.42, 0.245], [-s * 0.47, -0.82, 0.33], [0, 0, -1], { p: [s, 0.5, 0] })),
+      seq: [['a', 0.3, 1.1], ['b', 0.4, 1.2]] },
+
+    /* Mains écartées : même geste, la barre s'arrête en bas de la poitrine, coudes un peu au-dessus des épaules. */
+    { id: 'e0123', lib: true, name: 'Tirage menton prise large à la barre', en: 'Barbell wide-grip upright row', mus: mus(m2('deltM', 1), m2('deltA', 1), m2('deltP', 2), m2('trapSup', 2), m2('trapInf', 2), m2('biceps', 2), m2('brach', 2), m2('brachio', 2)), cam: { yaw: 40, pitch: 10 },
+      props: [barbell()],
+      poses: DEBOUT((s) => grip([s * 0.36, 0.757, 0.18], [0, -1, 0], [0, 0, -1], { p: [s * 0.8, 0, -0.6] }),
+        (s) => grip([s * 0.36, 1.22, 0.225], [-s * 0.2, -0.9, 0.38], [0, 0, -1], { p: [s, 0.6, -0.4] })),
+      seq: [['a', 0.3, 1.1], ['b', 0.4, 1.2]] },
+
+    /* Haussements : même geste que wl28, seules les épaules montent. */
+    { id: 'e0095', lib: true, name: 'Haussement d\'épaules (shrug) à la barre', en: 'Barbell shrug', mus: mus(m2('trapSup', 1)), cam: { yaw: 140, pitch: 10 },
+      props: [barbell()],
+      poses: HAUSSE(BCU(0.26), 0.722),
+      seq: [['a', 0.3, 0.9], ['b', 0.5, 1.1]] },
+
+    { id: 'e0406', lib: true, name: 'Haussement d\'épaules (shrug) aux haltères', en: 'Dumbbell shrug', mus: mus(m2('trapSup', 1)), cam: { yaw: 140, pitch: 10 },
+      props: dbs(),
+      poses: HAUSSE((s, y) => TBA(s, 0.31, y), 0.70),
+      seq: [['a', 0.3, 0.9], ['b', 0.5, 1.1]] },
+
+    /* Debout dans le cadre guidé (même machine que e0757, avancée pour que la barre passe devant les cuisses) : barre et disques coulissent sur les tiges. */
+    { id: 'e0767', lib: true, name: 'Haussement d\'épaules (shrug) à la Smith machine', en: 'Smith shrug', mus: mus(m2('trapSup', 1)), cam: { yaw: 140, pitch: 10 },
+      props: [fn((C) => { const g = mul(add(C.hand('L').grip, C.hand('R').grip), 0.5), z = 0.1075;   // axe de la barre du modèle : y 1,505, z 0,0625
+        return [MESH('smith', [0, 0, z], { part: 'frame' }), MESH('smith', [0, g[1] - 1.505, z], { part: 'barre', held: true }),
+          hid(cyl(add(g, [-0.75, 0, 0]), add(g, [0.75, 0, 0]), 0.016, BAR, { held: true, name: 'barre' }))]; })],
+      poses: HAUSSE(BCU(0.30), 0.717),
+      seq: [['a', 0.3, 0.9], ['b', 0.5, 1.1]] },
   ]);
-  if (WL3D._dbg) WL3D._dbg.__ADJ = ADJ;   // réglages (outils de contrôle)
+  if (WL3D._dbg) {   // absent des outils qui ne lisent que les fiches
+    for (const ex of WL3D._dbg.EX.values()) for (const pr of ex.props || []) if (pr.charge) pr.ex = ex;   // charges mobiles : repos calculé sur le cycle de l'exercice
+    WL3D._dbg.__ADJ = ADJ;   // réglages (outils de contrôle)
+  }
 })();
