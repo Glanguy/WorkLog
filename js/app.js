@@ -14,7 +14,7 @@
   const BACKUP_KEY = 'worklog.backup.v1';
   const ARCHIVE_KEY = 'worklog.archive.v1';
   const DATA_V = 2;
-  const APP_VERSION = '0.20.0';
+  const APP_VERSION = '0.20.2';
   const SYNC_KEY = 'worklog.sync.v1';   // connexion au NAS : jeton et suivi, gardés sur ce téléphone uniquement
   const LANG_KEY = 'worklog.lang';
   const NS = 'http://www.w3.org/2000/svg';
@@ -1842,8 +1842,9 @@
      de séries faites (séries en plus comprises) ; à égalité, le premier. Un membre sans séries prévues reste dans
      l'alternance jusqu'à « Passer ». plus : compter une série de plus pour cet exercice (« ensuite… »). */
   function linkPick(d, ents, l, plus) {
-    const nOf = (x) => ents.filter((e) => e.exerciseId === x).length + (x === plus ? 1 : 0);
-    const act = l.filter((x) => !(d.skip && d.skip.includes(x)) && !getEx(x).missing && !(d.plan[x] && d.plan[x].length && nOf(x) >= d.plan[x].length));
+    const stOf = (x) => planState(d.plan[x], ents.filter((e) => e.exerciseId === x).concat(x === plus ? [{}] : []));
+    const nOf = (x) => stOf(x).done;
+    const act = l.filter((x) => !(d.skip && d.skip.includes(x)) && !getEx(x).missing && !(d.plan[x] && d.plan[x].length && !stOf(x).left.length));
     return act.length ? act.reduce((a, b) => (nOf(b) < nOf(a) ? b : a)) : null;
   }
   /* Encore à faire pour la file : à faire, ou membre d'une liaison sans séries prévues, sauf s'il est passé après au moins une série. */
@@ -1857,18 +1858,31 @@
     const ents = dayEntries(key);
     const box = h('div', { class: 'lk-pills', role: 'group', 'aria-label': T('Enchaînement') }, icon('link'));
     l.forEach((x, i) => {
-      const n = ents.filter((e) => e.exerciseId === x).length; const p = d.plan[x];
-      box.append(h('span', { class: 'lk-pill' + (x === id ? ' on' : ''), 'aria-label': dn(getEx(x)), text: 'ABC'[i] + ' · ' + (p && p.length ? n + ' / ' + p.length : String(n)) }));
+      const q = planState(d.plan[x], ents.filter((e) => e.exerciseId === x));
+      box.append(h('span', { class: 'lk-pill' + (x === id ? ' on' : ''), 'aria-label': dn(getEx(x)), text: 'ABC'[i] + ' · ' + (q.of ? q.done + ' / ' + q.of : String(q.done)) }));
     });
     const nx = linkPick(d, ents, l, id);
     if (nx && nx !== id) box.append(h('span', { class: 'lk-next', text: T('ensuite : {0}', dn(getEx(nx))) }));
     return box;
   }
-  /* Encore « à faire » : aucune série, ou des séries prévues pas encore faites. */
+  /* 0.20.2 : séries prévues d'un exercice face aux séries faites. Un échauffement ne prend la place que d'un échauffement prévu.
+     done / of : vraies séries faites / prévues ; left : séries prévues restantes, dans l'ordre (un échauffement sauté avant
+     une vraie série n'est plus demandé). Que des échauffements prévus : toutes les séries comptent. */
+  function planState(plan, sets) {
+    const p = plan || [];
+    const warm = p.length && p.every((x) => x.ty === 'e') ? () => false : (x) => x.ty === 'e';
+    let e = sets.filter(warm).length;
+    const done = sets.length - e; const of = p.filter((x) => !warm(x)).length;
+    let r = done; let last = -1; const left = [];
+    p.forEach((x, i) => {
+      if (warm(x)) { if (e > 0) e--; else left.push(i); } else if (r > 0) { r--; last = i; } else left.push(i);
+    });
+    return { done, of, left: done >= of ? [] : left.filter((i) => i > last).map((i) => p[i]) };
+  }
+  /* Encore « à faire » : aucune vraie série, ou des séries prévues pas encore faites. */
   function leftToDo(d, ents, id) {
-    const n = ents.filter((e) => e.exerciseId === id).length;
-    const plan = d && d.plan[id];
-    return !n || !!(plan && n < plan.length);
+    const q = planState(d && d.plan[id], ents.filter((e) => e.exerciseId === id));
+    return !q.done || q.left.length > 0;
   }
   /* 0.8.7 : exercices passés d'une journée (days[k].skip, contrat 5) ; jamais de tableau vide écrit. */
   function setSkip(key, id, on) {
@@ -2274,8 +2288,8 @@
       box.append(list, h('button', { type: 'button', class: 'btn ghost wide bs-cancel', text: T('Fermer'), onclick: () => close() }));
     });
   }
-  /* st = { ty } ; n() = numéro de la série ; cls : classe de la case (bigbox ou qs). */
-  function typeBox(st, n, cls) {
+  /* st = { ty } ; n() = numéro de la série ; cls : classe de la case (bigbox ou qs) ; onChange : après un changement de type. */
+  function typeBox(st, n, cls, onChange) {
     const val = h('b', { class: 'ty-v' });
     const btn = h('button', { type: 'button', class: cls + ' tybox', 'aria-haspopup': 'menu' }, h('span', { class: 'kicker', text: T('Série') }), h('span', { class: 'ty-row' }, val, h('span', { class: 'ty-chv', 'aria-hidden': 'true' }, icon('down'))));
     const paint = () => {
@@ -2283,7 +2297,7 @@
       val.classList.toggle('l', !!st.ty);
       btn.setAttribute('aria-label', T('Série {0}, type : {1}. Toucher pour changer.', n(), TY_INFO[st.ty || ''][0]));
     };
-    btn.addEventListener('click', () => pickSetType(st.ty || '', n(), (k) => { st.ty = k; paint(); }));
+    btn.addEventListener('click', () => pickSetType(st.ty || '', n(), (k) => { st.ty = k; paint(); onChange(); }));
     paint(); btn.paint = paint;
     return btn;
   }
@@ -2393,15 +2407,20 @@
   /* Carte « À faire maintenant » / « Reprendre » : − / + sur le poids et les répétitions, puis « Valider ». */
   function quickCard(ex, isTodo, after) {
     const tk = todayKey();
-    const done = dayEntries(tk).filter((e) => e.exerciseId === ex.id).length;
     const plan = isTodo && S.days[tk] ? S.days[tk].plan[ex.id] : null;
+    const ps = planState(plan, dayEntries(tk).filter((e) => e.exerciseId === ex.id));
+    const np = ps.left[0] || null;
+    const st = { ty: np && SET_TYPES.includes(np.ty) ? np.ty : '' };
+    const subTxt = () => (kind && !ps.of ? '' : st.ty === 'e' ? T('Échauffement') : T('Série {0}', ps.done + 1) + (ps.of ? ' / ' + ps.of : ''));
+    const qhSub = h('span', { class: 'qh-sub' });
     const kind = cardioKind(ex);
     const card = h('section', { class: 'quick' });
     const open = () => go('exercise', isTodo ? { id: ex.id, day: tk } : ex.id);
     card.append(h('button', { type: 'button', class: 'quick-head', onclick: open }, thumb(ex),
       h('span', { class: 'qh-txt' }, h('span', { class: 'kicker acc', text: isTodo ? T('En cours') : T('Reprendre') }),
-        h('strong', { text: dn(ex) }), h('span', { class: 'qh-sub', text: kind && !(plan && plan.length) ? '' : T('Série {0}', done + 1) + (plan && plan.length ? ' / ' + plan.length : '') })),
+        h('strong', { text: dn(ex) }), qhSub),
       icon('right')));
+    qhSub.textContent = subTxt();
     const hsLine = (copy) => {
       const hs = S.homeSaved; S.homeSaved = null;
       const e = hs && S.entries.find((x) => x.id === hs.id);
@@ -2426,8 +2445,7 @@
       const l = hsLine(ex.missing ? null : (e) => { S.copyFrom = e; open(); }); if (l) card.append(l);
       return card;
     }
-    const v = startVals(ex, plan ? plan[done] : null);
-    const st = { ty: plan && plan[done] && SET_TYPES.includes(plan[done].ty) ? plan[done].ty : '' };
+    const v = startVals(ex, np);
     v.calc = '';   // 0.10.0 : calcul tapé pour le poids, gardé avec la série
     const step = stepOf(ex);
     const out = {};
@@ -2472,7 +2490,7 @@
       paint(); out[key] = paint;
       return h('div', { class: 'qs' }, h('span', { class: 'kicker', text: label }), h('div', { class: 'qs-row' }, val), res);
     };
-    card.append(h('div', { class: 'qs-wrap three' }, typeBox(st, () => dayEntries(tk).filter((e) => e.exerciseId === ex.id && e.c !== 1 && !e.ty).length + 1, 'qs'),
+    card.append(h('div', { class: 'qs-wrap three' }, typeBox(st, () => dayEntries(tk).filter((e) => e.exerciseId === ex.id && e.c !== 1 && !e.ty).length + 1, 'qs', () => { qhSub.textContent = subTxt(); }),
       stepper('w', v.bw ? T('Lest (kg)') : T('Poids (kg)'), step, (x) => (v.bw ? (x > 0 ? '+' : x < 0 ? '−' : '') + fmtNum(Math.abs(x)) : fmtNum(x))),
       stepper('r', T('Répétitions'), 1, (x) => fmtNum(x))));
     card.append(h('button', { type: 'button', class: 'btn acc wide', onclick: onceClick(async () => {
@@ -2530,8 +2548,11 @@
     const dayK = ctx.day || todayKey();
     const fixedDay = ctx.day && ctx.day !== todayKey() ? ctx.day : null;
     const plannedAll = () => (ctx.day && S.days[dayK] && S.days[dayK].plan[ex.id] && S.days[dayK].plan[ex.id].length ? S.days[dayK].plan[ex.id] : null);
-    const doneN = () => dayEntries(dayK).filter((e) => e.exerciseId === ex.id).length;
-    const nextPlanned = () => { const p = plannedAll(); return p ? p[doneN()] || null : null; };
+    const daySets = () => dayEntries(dayK).filter((e) => e.exerciseId === ex.id);
+    const doneN = () => daySets().length;
+    const pst = () => planState(plannedAll(), daySets());   // 0.20.2 : seules les vraies séries font avancer l'exercice
+    const over = () => { const q = pst(); return Math.max(0, q.done - q.of); };   // séries en plus déjà faites
+    const nextPlanned = () => pst().left[0] || null;
     const bwOk = canBW(ex);
     // 0.8.2 : la même carte pour le cardio et les exercices tenus (étirements, gainage) : la durée en grand.
     const kind = cardioKind(ex);
@@ -2562,7 +2583,7 @@
     const plTy = () => { const np = nextPlanned(); return np && SET_TYPES.includes(np.ty) ? np.ty : ''; };
     const st = { ty: plTy() };
     let calcTxt = '';
-    const tyBox = kind ? null : typeBox(st, () => dayEntries(dayK).filter((e) => e.exerciseId === ex.id && e.c !== 1 && !e.ty).length + 1, 'bigbox');   // séries normales numérotées, comme la liste du bas
+    const tyBox = kind ? null : typeBox(st, () => dayEntries(dayK).filter((e) => e.exerciseId === ex.id && e.c !== 1 && !e.ty).length + 1, 'bigbox', () => paint());   // séries normales numérotées, comme la liste du bas
     const rIn = h('input', { class: 'field big-in', type: 'text', inputmode: 'numeric', autocomplete: 'off', enterkeyhint: 'done', 'aria-label': T('Répétitions') });
     const wLab = h('span', { class: 'kicker' });
     const wUnit = h('span', { class: 'unit', text: 'kg' });
@@ -2680,15 +2701,15 @@
 
     /* Confirmation dans la carte, sous le bouton : rien ne flotte par-dessus la page. */
     const savedLine = h('div', { class: 'saved-line', role: 'status', 'aria-live': 'polite' });
-    function showSaved(e, n) {
+    function showSaved(e) {
       savedLine.textContent = '';
       if (!e) return;
-      savedLine.append(...savedRow(T('Série {0} enregistrée · {1}', n, entryText(e)), () => {
+      savedLine.append(...savedRow(e.ty === 'e' ? T('Échauffement enregistré · {0}', entryText(e)) : T('Série {0} enregistrée · {1}', pst().done, entryText(e)), () => {
         S.entries = S.entries.filter((x) => x.id !== e.id); saveUser();
-        lastSaved = null; showSaved(null); paint(); onSaved();
+        lastSaved = null; showSaved(null); st.ty = plTy(); paint(); onSaved();
       }, () => card.copy(e), e, () => { showSaved(null); paint(); onSaved(); }));
     }
-    const lockedNow = () => { const p = plannedAll(); return !!p && doneN() >= p.length + extra; };
+    const lockedNow = () => { const p = plannedAll(); return !!p && !pst().left.length && over() >= extra; };
     const nextEx = () => { const id = currentTodo(dayK); return id && id !== ex.id ? id : null; };
     const goNext = (id) => replaceNow('exercise', { id, day: dayK }, 'fwd');
     const endBtns = () => {
@@ -2701,14 +2722,14 @@
     const doneBox = h('div', { class: 'serie-done' });
     const lkBox = h('div');   // 0.8.7 : pastilles de l'enchaînement (journée)
     function paint() {
-      const n = doneN();
+      const { done: n, of, left } = pst();
       const p = plannedAll();
       const locked = lockedNow();
-      const more = !locked && !!p && n >= p.length;   // 0.8.7 : série en plus, après les séries prévues
-      title.textContent = locked ? T('Séries prévues faites') : p && n < p.length ? T('Série {0} sur {1}', n + 1, p.length) : more ? T('Série en plus · {0}', n + 1) : T('Série {0}', n + 1);
+      const more = !locked && !!p && !left.length;   // 0.8.7 : série en plus, après les séries prévues
+      title.textContent = locked ? T('Séries prévues faites') : st.ty === 'e' ? T('Échauffement') : left.length ? T('Série {0} sur {1}', n + 1, of) : more ? T('Série en plus · {0}', n + 1) : T('Série {0}', n + 1);
       sub.textContent = locked ? '' : n ? plural(n, 'déjà faite', 'déjà faites') : fixedDay ? cap(fDayLong.format(keyDate(fixedDay))) : T('Première série du jour');
-      const np = nextPlanned();
-      plannedLine.hidden = !np || locked;
+      const np = left[0];
+      plannedLine.hidden = !np || locked || (np.ty === 'e') !== (st.ty === 'e');   // échauffement ajouté : la série prévue attend
       if (np) plannedLine.textContent = T('Prévu : {0}', plannedText(np));
       entry.hidden = locked;
       doneBox.hidden = !locked;
@@ -2721,7 +2742,7 @@
       if (tyBox) tyBox.paint();
       if (locked) {
         doneBox.textContent = '';
-        doneBox.append(h('p', { class: 'done-t' }, icon('check'), h('span', { text: plural(p.length, 'série prévue faite', 'séries prévues faites') + T(' pour cet exercice.') })),
+        doneBox.append(h('p', { class: 'done-t' }, icon('check'), h('span', { text: plural(of, 'série prévue faite', 'séries prévues faites') + T(' pour cet exercice.') })),
           endBtns(),
           h('button', { type: 'button', class: 'linkbtn', onclick: () => { extra++; paint(); (kind ? mIn : wIn).focus(); } }, icon('plus'), h('span', { text: T('Ajouter une série') })));
       }
@@ -2741,7 +2762,7 @@
       const np = nextPlanned();
       if (np && fin(np.dur) && np.dur > 0) v.dur = np.dur;
       fill();
-      showSaved(e, doneN());
+      showSaved(e);
       paint();
       onSaved();
       if (!hopNext()) afterAll();
@@ -2772,7 +2793,7 @@
       const np = nextPlanned();
       if (np) { const nv = startVals(ex, np); if (!!nv.bw === !!v.bw) { v.w = nv.w; v.r = nv.r; } }
       fill();
-      showSaved(e, doneN());
+      showSaved(e);
       paint();
       onSaved();
       if (!hopNext()) afterAll();
@@ -2789,7 +2810,7 @@
     function afterAll() {
       // Toutes les séries prévues faites : on propose de passer à l'exercice suivant.
       const p = plannedAll();
-      if (p && !extra && doneN() === p.length) {   // une série en plus ne repose pas la question
+      if (p && !extra && lockedNow()) {   // une série en plus ne repose pas la question
         const id = nextEx();
         bottomSheet((bx, close) => {
           bx.append(h('div', { class: 'bs-done' }, h('span', { class: 'bs-done-ic' }, icon('check')),
@@ -2802,7 +2823,7 @@
       }
     }
     const multiLink = h('button', { type: 'button', class: 'linkbtn' }, icon('stack'), h('span', { text: T('Noter plusieurs séries') }));
-    const backLink = h('button', { type: 'button', class: 'linkbtn', onclick: () => { extra = Math.max(0, doneN() - plannedAll().length); paint(); } }, h('span', { text: T('Retour sans série en plus') }));
+    const backLink = h('button', { type: 'button', class: 'linkbtn', onclick: () => { extra = over(); paint(); } }, h('span', { text: T('Retour sans série en plus') }));
     const passLink = h('button', { type: 'button', class: 'linkbtn' }, h('span', { text: T('Passer à l’exercice suivant') }), icon('skip'));
     passLink.addEventListener('click', () => passEx(dayK, ex.id, () => { S.guard = null; const id = nextEx(); if (id) goNext(id); else replaceNow('session', dayK, 'fwd'); },
       () => { snapshot(); render(S.stack[S.stack.length - 1]); }));
@@ -2814,9 +2835,8 @@
     function openMulti(draft) {
       bottomSheet((bx, close, setCancel) => {
         const restore = () => { S.guard = guard; };
-        const p = plannedAll();
-        const rest = p ? p.slice(doneN()) : null;
-        const form = buildForm(ex, { day: ctx.day, draft, planned: rest && rest.length ? rest : null, arg: ctx.arg }, () => close(() => { restore(); paint(); onSaved(); }));
+        const rest = pst().left;
+        const form = buildForm(ex, { day: ctx.day, draft, planned: rest.length ? rest : null, arg: ctx.arg }, () => close(() => { restore(); paint(); onSaved(); }));
         form.classList.add('in-sheet');
         bx.classList.add('multi');
         bx.append(form);
@@ -2862,7 +2882,7 @@
     // Toutes les séries prévues faites : la recopie ouvre une série en plus déjà remplie.
     card.copy = (e) => {
       if (!S.entries.some((x) => x.id === e.id)) return false;
-      if (lockedNow()) extra = doneN() - plannedAll().length + 1;
+      if (lockedNow()) extra = over() + 1;
       card.setFrom(e); return true;
     };
     card.openMulti = openMulti;
@@ -3692,7 +3712,7 @@
     const newRow = (vals) => {
       const r = { dt: baseDt(rows.length), manual: !!fixedDay };
       for (const k of keys) r[k] = vals && vals[k] != null ? String(vals[k]) : '';
-      if (!kind) { const lb = vals && vals.bw !== undefined ? null : lastBw(); r.bw = vals && vals.bw !== undefined ? !!vals.bw : !!(lb && lb.bw); r.neg = !!(vals && vals.neg); }
+      if (!kind) { const lb = vals && vals.bw !== undefined ? null : lastBw(); r.bw = vals && vals.bw !== undefined ? !!vals.bw : !!(lb && lb.bw); r.neg = !!(vals && vals.neg); r.ty = (vals && vals.ty) || ''; }
       return r;
     };
     const isFilled = (r) => keys.some((k) => String(r[k] || '').trim());
@@ -3735,13 +3755,13 @@
           row.nodes = { w: wIn, r: rIn };
           chk = bwCheck(row, () => { wBox.paint(); touch(); });
           list.append(h('div', { class: 'srow' },
-            h('span', { class: 'n', text: String(i + 1) }), wBox, h('span', { class: 'times', 'aria-hidden': 'true', text: T('×') }), rIn, acts,
+            h('span', { class: 'n', text: row.ty ? TY_LET[row.ty] : String(i + 1) }), wBox, h('span', { class: 'times', 'aria-hidden': 'true', text: T('×') }), rIn, acts,
             h('div', { class: 'dt-line' }, chk, h('span', { class: 'dtw' }, h('span', { text: T('Le') }), dIn))));
         }
       });
     }
     if (ctx.draft && ctx.draft.length) ctx.draft.forEach((d) => rows.push(Object.assign(newRow(d), { dt: d.dt, manual: d.manual })));
-    else if (ctx.planned && ctx.planned.length && !kind) ctx.planned.forEach((p) => rows.push(newRow(p.bw ? rowVals(p) : { w: toStr(p.w), r: toStr(p.r) })));
+    else if (ctx.planned && ctx.planned.length && !kind) ctx.planned.forEach((p) => rows.push(Object.assign(newRow(p.bw ? rowVals(p) : { w: toStr(p.w), r: toStr(p.r) }), { ty: p.ty || '' })));
     else if (ctx.planned && ctx.planned.length && kind === 'hold') ctx.planned.forEach((p) => rows.push(newRow(fin(p.dur) ? { min: p.dur >= 60 ? Math.floor(p.dur / 60) : '', sec: p.dur % 60 || '' } : null)));
     else rows.push(newRow());
     renderRows();
@@ -3765,7 +3785,7 @@
         row.nodes.w.classList.toggle('invalid', !wr.ok); row.nodes.r.classList.toggle('invalid', !okR);
         if (wr.noBw) noBw = true;
         if (!wr.ok || !okR) bad = true;
-        return Object.assign({}, wr.vals, { r });
+        return Object.assign({}, wr.vals, { r }, row.ty ? { ty: row.ty } : {});
       });
       if (noBw) { msg.textContent = T('Renseigne ton poids du corps dans Réglages (roue crantée de l’accueil) pour les séries au poids du corps.'); return false; }
       if (bad) { msg.textContent = kind ? T('Durée obligatoire ; les autres valeurs doivent être des nombres.') : T('Poids : un nombre positif (au poids du corps, le total doit rester positif). Répétitions : un nombre entier.'); return false; }
@@ -3778,7 +3798,7 @@
         if (S.days[k] && !S.days[k].order.includes(ex.id)) S.days[k].order.push(ex.id);
       });
       await saveUser();
-      const draft = filled.map((r) => { const o = { dt: r.dt, manual: r.manual, bw: r.bw, neg: r.neg }; keys.forEach((k) => { o[k] = r[k]; }); return o; });
+      const draft = filled.map((r) => { const o = { dt: r.dt, manual: r.manual, bw: r.bw, neg: r.neg, ty: r.ty }; keys.forEach((k) => { o[k] = r[k]; }); return o; });
       const n = filled.length;
       rows.length = 0; rows.push(newRow()); renderRows();
       toast(n + (n > 1 ? T(' séries enregistrées') : T(' série enregistrée')), { ms: 6000, sticky: true, action: () => undoSave(ex.id, created, draft, ctx.arg) });
@@ -3792,7 +3812,7 @@
       let row = rows.find((r) => !isFilled(r));
       if (!row) { row = newRow(); rows.push(row); }
       for (const k of keys) row[k] = v[k] != null ? String(v[k]) : '';
-      if (!kind) { row.bw = !!v.bw; row.neg = !!v.neg; }
+      if (!kind) { row.bw = !!v.bw; row.neg = !!v.neg; row.ty = SET_TYPES.includes(src.ty) ? src.ty : ''; }
       if (!row.manual) row.dt = Date.now();
       msg.textContent = '';
       renderRows();
@@ -3885,14 +3905,13 @@
     if (dayKey(e.ts) !== tk) return;
     // 0.10.0 : la prochaine journée prévue avec cet exercice suit aussi (toutes ses séries).
     const nk = Object.keys(S.days).filter((k) => k > tk && S.days[k].plan[e.exerciseId] && !dayEntries(k).length).sort()[0];
-    if (nk) followSets(S.days[nk].plan[e.exerciseId], 0, e, old);
+    if (nk) followSets(S.days[nk].plan[e.exerciseId], e, old);
     const pl = S.days[tk] && S.days[tk].plan[e.exerciseId];
     if (!pl || !pl.length) return;
-    followSets(pl, dayEntries(tk).filter((x) => x.exerciseId === e.exerciseId).length, e, old);
+    followSets(planState(pl, dayEntries(tk).filter((x) => x.exerciseId === e.exerciseId)).left, e, old);
   }
-  function followSets(pl, done, e, old) {
-    for (let i = done; i < pl.length; i++) {
-      const st = pl[i];
+  function followSets(pl, e, old) {
+    for (const st of pl) {
       if (!st || st.dur !== undefined || !!st.bw !== !!e.bw || (st.ty === 'e') !== (e.ty === 'e')) continue;   // un échauffement ne suit que les échauffements
       if (e.w !== old.w) st.w = e.bw ? (fin(e.x) ? e.x : 0) : e.w;
       if (e.r !== old.r) st.r = e.r;
@@ -4551,11 +4570,11 @@
     const d = S.days[key];
     const p = d && d.plan[id];
     if (!p || !p.length) return null;
-    const n = dayEntries(key).filter((e) => e.exerciseId === id).length;
-    const st = p[n];
+    const q = planState(p, dayEntries(key).filter((e) => e.exerciseId === id));
+    const st = q.left[0];
     const ex = getEx(id);
     if (!st || ex.missing) return null;
-    const out = (vals) => ({ n: n + 1, of: p.length, vals, text: plannedText(st) });
+    const out = (vals) => ({ n: q.done + 1, of: q.of, vals, text: plannedText(st) });
     if (cardioKind(ex)) return fin(st.dur) && st.dur > 0 ? out({ c: 1, dur: st.dur }) : null;
     if (st.dur !== undefined || !(fin(st.r) && st.r > 0)) return null;
     if (st.bw) { if (!canBW(ex) || !bwKg()) return null; const r = valsToEntry({ w: fin(st.w) ? st.w : 0, r: st.r, bw: true }); return r.ok ? out(r.vals) : null; }
@@ -5071,12 +5090,13 @@
           const sets = ents.filter((e) => e.exerciseId === id);
           const ex = getEx(id, sets[0] && sets[0].name);
           const plan = meta && meta.plan[id];
+          const q = planState(plan, sets);
           const txt = sets.length ? sets.map((e) => entryText(e).replace(/ /g, '\u00a0')).join(' · ')
             : plan && plan.length ? T('À faire · ') + (plannedSame(plan) || plan.map(plannedText).join(' · ')) : T('À faire');
           out.append(h('button', { type: 'button', class: 'card calday-ex', onclick: () => go('exercise', { id, day: key }) },
             ex.missing ? null : thumb(ex),   // 0.8.8 : aperçu de l'exercice
             h('span', { class: 'calday-r' }, h('span', { class: 'calday-n' }, h('b', { text: dn(ex) }),
-              sets.length && plan && plan.length > sets.length ? h('span', { class: 'tag', text: T('{0} / {1}', sets.length, plan.length) }) : null),
+              sets.length && q.left.length ? h('span', { class: 'tag', text: T('{0} / {1}', q.done, q.of) }) : null),
               h('span', { class: 'calday-l' + (sets.length ? '' : ' todo'), text: txt })),
             sets.some(isLift) ? trendTag(id, key) : null));
         }
@@ -5217,20 +5237,21 @@
           const sets = entries.filter((e) => e.exerciseId === id);
           const ex = getEx(id, sets[0] && sets[0].name);
           const planAll = meta && meta.plan[id] && meta.plan[id].length ? meta.plan[id] : null;
-          const state = id === cur ? 'now' : sets.length && !(planAll && sets.length < planAll.length) ? 'done' : 'todo';
+          const q = planState(planAll, sets);
+          const state = id === cur ? 'now' : q.done && !q.left.length ? 'done' : 'todo';
           const passed = state === 'todo' && skip.has(id);   // 0.8.7 : passé, encore à faire
-          const sub = state === 'now' ? (planAll ? T('En cours · série {0} sur {1}', Math.min(sets.length + 1, planAll.length), planAll.length) : T('En cours'))
-            : passed ? T('Passé · {0}', planAll && planAll.length > sets.length ? plural(planAll.length - sets.length, 'série à faire', 'séries à faire') : T('À faire'))
+          const sub = state === 'now' ? (q.left.length && q.left[0].ty === 'e' && q.of !== planAll.length ? T('En cours · échauffement') : planAll ? T('En cours · série {0} sur {1}', Math.min(q.done + 1, q.of), q.of) : T('En cours'))
+            : passed ? T('Passé · {0}', q.left.length ? plural(q.of - q.done, 'série à faire', 'séries à faire') : T('À faire'))
               : sets.length ? plural(sets.length, 'série', 'séries') + ' · ' + entryText(sets[sets.length - 1])
-                : planAll ? T('À faire · ') + (plannedSame(planAll) || plural(planAll.length, 'série prévue', 'séries prévues')) : T('À faire');
+                : planAll ? T('À faire · ') + (plannedSame(planAll) || plural(q.of, 'série prévue', 'séries prévues')) : T('À faire');
           const el = h('article', { class: 'xcard st-' + state + (passed ? ' skip' : '') + (state === 'now' && hop ? ' lk-in' : '') },
             h('span', { class: 'handle', role: 'button', 'aria-label': T('Déplacer ') + dn(ex), title: T('Maintenir et glisser pour déplacer ou lier') }, icon('grip')),
             h('button', { type: 'button', class: 'xopen', onclick: () => go('exercise', { id, day: key }) },
               h('span', { class: 'xvis' }, thumb(ex), h('span', { class: 'xst ' + state, 'aria-hidden': 'true' }, state === 'done' ? icon('check') : null)),
               h('span', { class: 'row-t' }, h('b', { text: dn(ex) }), h('span', { class: 'xsub' }, h('span', { text: sub }),
                 // 0.10.0 : séries faites comparées aux prévues : autant → vert, moins → orange, plus → rouge (jamais la cible de la semaine ici). 0.16.1 : seulement dans une séance de programme.
-                planAll && sets.length && !cardioKind(ex) && progDay(key) ? pill(sets.length === planAll.length ? 'g' : sets.length < planAll.length ? 'o' : 'r',
-                  sets.length === planAll.length ? T('Séries faites comme prévu') : sets.length < planAll.length ? T('Moins de séries que prévu') : T('Plus de séries que prévu')) : null))));
+                planAll && sets.length && !cardioKind(ex) && progDay(key) ? pill(q.done === q.of ? 'g' : q.done < q.of ? 'o' : 'r',
+                  q.done === q.of ? T('Séries faites comme prévu') : q.done < q.of ? T('Moins de séries que prévu') : T('Plus de séries que prévu')) : null))));
           const up = planAll && !sets.length && isToday && !cardioKind(ex) ? progUp(id, key) : 0;
           if (up) {
             const l = lastOf(id);
@@ -5320,7 +5341,7 @@
       for (const id of Object.keys(d.plan)) if (!done.has(id)) delete d.plan[id];
       // 0.8.7 : séries prévues restantes (exercice commencé ou passé) retirées aussi ; plus d'exercice passé.
       const ents = dayEntries(key);
-      for (const id of Object.keys(d.plan)) d.plan[id] = d.plan[id].slice(0, ents.filter((e) => e.exerciseId === id).length);
+      for (const id of Object.keys(d.plan)) { const { left } = planState(d.plan[id], ents.filter((e) => e.exerciseId === id)); d.plan[id] = d.plan[id].filter((p) => !left.includes(p)); }
       delete d.skip;
       dropFromLinks(d);
       // Depuis l'accueil, la carte « Séance du jour » disparaît même si des séries sont déjà faites
@@ -5342,7 +5363,7 @@
   /* 0.8.5 : séries prévues toutes identiques, en une ligne : « 3 × 10 · 80 kg », « 2 × 30 s ». Sinon null. */
   function plannedSame(arr) {
     if (!arr || arr.length < 2) return null;
-    const k = (p) => JSON.stringify([p.w, p.r, p.dur, !!p.bw]);
+    const k = (p) => JSON.stringify([p.w, p.r, p.dur, !!p.bw, p.ty === 'e']);
     if (arr.some((p) => k(p) !== k(arr[0]))) return null;
     const p = arr[0]; const n = fmtNum(arr.length) + T(' × ');
     if (p.dur !== undefined) return n + (p.dur !== '' ? fmtDur(p.dur) : T('… s'));
@@ -5569,7 +5590,7 @@
   }
   const pill = (c, label) => h('span', { class: 'wpill ' + c, role: 'img', 'aria-label': label });
   const isHold = (id) => cardioKind(S.byId.get(id)) === 'hold';
-  const doneSets = (entries, id) => entries.filter((e) => e.exerciseId === id && (e.c !== 1 || isHold(id))).map((e) => (e.c === 1 ? { w: '', r: '', dur: e.dur } : e.bw ? { w: e.x || '', r: e.r, bw: 1 } : { w: e.w, r: e.r }));
+  const doneSets = (entries, id) => entries.filter((e) => e.exerciseId === id && (e.c !== 1 || isHold(id))).map((e) => (e.c === 1 ? { w: '', r: '', dur: e.dur } : Object.assign(e.bw ? { w: e.x || '', r: e.r, bw: 1 } : { w: e.w, r: e.r }, e.ty ? { ty: e.ty } : {})));   // 0.20.2 : le type (échauffement…) est recopié
   function redoDay(key, select) {
     const tk = todayKey();
     const entries = dayEntries(key);

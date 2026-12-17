@@ -50,6 +50,8 @@ window.WL_EN = {
  "Dossiers": "Folders",
  "Délier ces exercices": "Unlink these exercises",
  "En cours · série {0} sur {1}": "Now · set {0} of {1}",
+ "En cours · échauffement": "Now · warm-up",
+ "Échauffement enregistré · {0}": "Warm-up saved · {0}",
  "Enchaînement de {0}. Toucher pour délier.": "Superset of {0}. Tap to unlink.",
  "Enregistrer la séance": "Save workout",
  "Facultatif": "Optional",

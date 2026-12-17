@@ -1,5 +1,19 @@
 # WorkLog : historique des versions
 
+## 0.20.2
+**Séries d’échauffement**
+- Seules les vraies séries comptent pour passer à l’exercice suivant. Avec 3 séries prévues, l’exercice suivant est proposé après 3 vraies séries, quel que soit le nombre d’échauffements.
+- Pendant un échauffement, la carte affiche « Échauffement », puis « Série 1 sur 3 ».
+- « Refaire aujourd’hui » recopie aussi le type de chaque série : échauffement, dégressive ou échec. Avant, un échauffement devenait une série normale.
+- « Noter plusieurs séries » garde aussi le type des séries prévues.
+
+**Exercices 3D corrigés**
+- Développé incliné à la Smith machine et à la barre : la barre descend jusqu’au haut des pectoraux.
+
+## 0.20.1
+**Exercice 3D corrigé**
+- Soulevé de terre jambes tendues à l’élastique : les jambes restent presque tendues du début à la fin, comme à la barre et aux haltères.
+
 ## 0.20.0
 **28 nouveaux exercices en 3D**
 - Dos : traction en supination, tirage nuque, tirage à la poignée en V, tirage horizontal prise large, rowing buste penché à la barre et aux haltères, soulevé de terre sumo.
