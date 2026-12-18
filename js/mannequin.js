@@ -601,7 +601,7 @@
           if (q.k === 'cyl') pts.push([q.a, q.r], [q.b, q.r]); else if (q.k === 'sph') pts.push([q.c, q.r]);
           else if (q.k === 'box') { const ax = [q.x || [1, 0, 0], q.y || [0, 1, 0], q.z || [0, 0, 1]]; for (const sx of [-0.5, 0.5]) for (const sy of [-0.5, 0.5]) for (const sz of [-0.5, 0.5]) pts.push([add(q.c, add(mul(ax[0], sx * q.s[0]), add(mul(ax[1], sy * q.s[1]), mul(ax[2], sz * q.s[2])))), 0]); }
           else if (q.k === 'mesh') {   // maillage : 8 coins de la boîte de la pièce, placée comme au rendu (propParts)
-            const m = matGet(q.m); if (!m) { if (MAT[q.m].st === 'wait') wait = true; continue; }
+            const m = matGet(q.m); if (!m) { wait = true; continue; }
             const b = q.part ? m.box[q.part] : [m.lo, add(m.lo, m.sc)]; if (!b) continue;
             const sc = typeof q.s === 'number' ? [q.s, q.s, q.s] : (q.s || [1, 1, 1]); const ax = [q.x || [1, 0, 0], q.y || [0, 1, 0], q.z || [0, 0, 1]];
             for (const i of [0, 1]) for (const j of [0, 1]) for (const k of [0, 1]) pts.push([add(q.c, add(mul(ax[0], b[i][0] * sc[0]), add(mul(ax[1], b[j][1] * sc[1]), mul(ax[2], b[k][2] * sc[2])))), 0]);
@@ -757,7 +757,7 @@
       m = MAT[name] = { st: 'wait' };
       fetch('models/mat/' + name + '.bin').then((r) => { if (!r.ok) throw new Error(name + ' ' + r.status); return r.arrayBuffer(); })
         .then((buf) => { Object.assign(m, parseMat(buf)); m.st = 'ok'; kick(); })
-        .catch((e) => { m.st = 'ko'; if (window.console) console.warn('WL3D matériel', e); });
+        .catch((e) => { setTimeout(() => { delete MAT[name]; kick(); }, 3000); if (window.console) console.warn('WL3D matériel', e); });   // réseau coupé un instant : nouvel essai, sinon la machine manquait jusqu'à la fermeture de l'app
     }
     if (m.st !== 'ok') return null;
     if (!m.vb && GL) {

@@ -13,8 +13,10 @@
      ===================================================================== */
   const BACKUP_KEY = 'worklog.backup.v1';
   const ARCHIVE_KEY = 'worklog.archive.v1';
+  const DAMAGED_KEY = 'worklog.abime.v1';   // sauvegarde illisible mise de côté, si IndexedDB ne marche pas
+  const REPRISE_KEY = 'worklog.reprise.v1';   // séries à reprendre : le prochain import complète les données au lieu de les remplacer
   const DATA_V = 2;
-  const APP_VERSION = '0.20.2';
+  const APP_VERSION = '0.21.0';
   const SYNC_KEY = 'worklog.sync.v1';   // connexion au NAS : jeton et suivi, gardés sur ce téléphone uniquement
   const LANG_KEY = 'worklog.lang';
   const NS = 'http://www.w3.org/2000/svg';
@@ -960,13 +962,21 @@
   /* « Tout supprimer » : séries, noms et notes de séances ; favoris, notes d'exercices et séances restent. */
   function wipeHistory() {
     S.entries = []; S.sessions = {}; S.days = {}; S.gone.wipe = Date.now();
+    if (NAS.fusion) { NAS.fusion.vide = Date.now(); saveNas(); }   // 0.21.0 : des séries illisibles ici sont encore sur le NAS, voir nasConflits
     return saveUser();
+  }
+  /* 0.21.0 : effacement ou remplacement voulu, donc plus rien à reprendre sur le NAS ni dans un fichier. */
+  function finReprise() {
+    if (NAS.fusion) { delete NAS.fusion; saveNas(); }
+    if (DRV.pause) { delete DRV.pause; delete DRV.err; saveDrv(); }
+    lsSet(REPRISE_KEY, '');
   }
   /* 0.8.9 : « Effacer toutes les données » et import d'une sauvegarde complète (qui remplace) : tout ce qui a été rempli,
      sauf les réglages (langue, poids du corps, NAS). Les fichiers de sauvegarde ne sont pas touchés. */
   function clearUserData() {
     S.entries = []; S.favs = new Set(); S.sessions = {}; S.days = {}; S.notes = {}; S.avis = {}; S.prog = null;
     S.plans = []; S.folders = []; S.schedules = []; S.gone.wipe = Date.now();
+    finReprise();
   }
   const hasUserData = () => !!(S.entries.length || S.favs.size || S.plans.length || Object.keys(S.sessions).length || Object.keys(S.days).length || Object.keys(S.notes).length);
 
@@ -983,18 +993,48 @@
     if (!(opts && opts.quiet)) nasSoon();
   }
   async function loadUser() {
-    let a = null; let b = null;
+    let a = null; let b = null; let txt = null;
     try { a = await kvGet('user'); } catch (e) { /* ignoré */ }
-    try { b = JSON.parse(localStorage.getItem(BACKUP_KEY) || 'null'); } catch (e) { /* ignoré */ }
+    try { txt = localStorage.getItem(BACKUP_KEY); b = JSON.parse(txt || 'null'); } catch (e) { b = txt; /* texte illisible : mis de côté plus bas */ }
     const isV2 = (p) => p && p.v === DATA_V && Array.isArray(p.entries);
     // Données de la V1 (identifiants de l'ancienne base) : mises de côté une fois, on repart de zéro.
     const old = [a, b].find((p) => p && !isV2(p) && Array.isArray(p.entries) && p.entries.length);
     if (old) { try { if (!localStorage.getItem(ARCHIVE_KEY)) localStorage.setItem(ARCHIVE_KEY, JSON.stringify(old)); } catch (e) { /* ignoré */ } }
-    const cands = [a, b].filter(isV2);
-    if (!cands.length) { if (a || b) await saveUser(); return; }
-    const p = cands.sort((x, y) => (y.savedAt || 0) - (x.savedAt || 0) || y.entries.length - x.entries.length)[0];
+    const copies = [a, b].filter(Boolean); if (!copies.length) return;
+    const valides = (x) => (isV2(x) ? x.entries.filter(validEntry) : []);
+    const dateDe = (x) => (typeof x === 'string' ? +(/"savedAt":(\d+)/.exec(x) || [0, 0])[1] : fin(x.savedAt) ? x.savedAt : 0);
+    const v1 = (x) => fin(x.v) && x.v < DATA_V && Array.isArray(x.entries);
+    if (copies.every(v1)) { await saveUser({ quiet: true }); return; }
+    const LISTES = ['favs', 'plans', 'folders', 'schedules']; const CHAMPS = LISTES.concat('sessions', 'days', 'notes', 'avis', 'settings', 'gone', 'prog');
+    const bon = (x, k) => (k === 'prog' && x[k] === null ? true :LISTES.includes(k) ? Array.isArray(x[k]) : !!x[k] && typeof x[k] === 'object' && !Array.isArray(x[k]));
+    const abimes = (x) => CHAMPS.filter((k) => x[k] !== undefined && !bon(x, k)).length;
+    const sains = copies.filter(isV2).sort((x, y) => dateDe(y) - dateDe(x) || valides(y).length - valides(x).length || abimes(x) - abimes(y));
+    let p = sains[0]; let repris = null;
+    // Copie illisible : sans importance si une copie saine est aussi récente (ou si ce sont des données de la V1).
+    const pires = copies.filter((x) => !isV2(x) && !(p && ((dateDe(x) && dateDe(x) <= dateDe(p)) || v1(x))));
+    if (pires.length || valides(p).length < p.entries.length || abimes(p)) {
+      // 0.21.0 : des données manquent. Les originaux sont mis de côté et tout ce qui est lisible se charge, sans rien réécrire ici.
+      // Le NAS et Drive les ont peut-être encore : le prochain échange fusionne, et Drive attend un envoi voulu.
+      const brut = { at: Date.now(), a, b };
+      try {
+        const l = [].concat((await kvGet('abime')) || []); const der = l[l.length - 1];
+        if (!der || JSON.stringify([der.a, der.b]) !== JSON.stringify([a, b])) await kvSet('abime', l.concat(brut).slice(-3));
+      } catch (e) { try { localStorage.setItem(DAMAGED_KEY, JSON.stringify(brut)); } catch (e2) { /* ignoré */ } }
+      S.damaged = true; lsSet(REPRISE_KEY, '1');
+      if (DRV.url) { DRV.pause = 1; DRV.err = 'abime'; saveDrv(); }
+      // La copie lisible la plus récente, complétée par ce que seule l'autre copie a encore (sauf les séries supprimées depuis).
+      const reste = copies.filter((x) => x.v === DATA_V).sort((x, y) => dateDe(y) - dateDe(x) || (y === p) - (x === p))[0];
+      if (!NAS.fusion || typeof NAS.fusion !== 'object') NAS.fusion = {};
+      saveNas();
+      if (!reste) return;
+      repris = { tout: dateDe(reste) < (NAS.base || 0), ids: new Set(), champs: new Set() };   // ce qui vient d'une vieille copie
+      const entries = valides(reste); const vus = new Set(entries.map((e) => e.id)); const partis = cleanGone(reste.gone).ids;
+      for (const e of sains.flatMap(valides)) if (!vus.has(e.id) && !partis[e.id]) { vus.add(e.id); entries.push(e); repris.ids.add(e.id); }
+      p = Object.assign({}, reste, { entries });
+      for (const k of CHAMPS) if (!bon(p, k)) { const x = sains.find((y) => y !== reste && bon(y, k)); if (x) { p[k] = x[k]; repris.champs.add(k); } }
+    }
     S.entries = p.entries.filter(validEntry).map(normEntry);
-    S.favs = new Set((p.favs || []).filter((x) => typeof x === 'string'));
+    S.favs = new Set((Array.isArray(p.favs) ? p.favs : []).filter((x) => typeof x === 'string'));
     S.sessions = cleanSessions(p.sessions);
     S.days = cleanDays(p.days);
     S.notes = cleanNotes(p.notes);
@@ -1007,6 +1047,7 @@
     S.gone = cleanGone(p.gone);
     savedIds = new Set(S.entries.map((e) => e.id));
     S.savedAt = fin(p.savedAt) ? p.savedAt : 0;
+    if (repris) { noteVieux(repris); saveNas(); }
   }
   async function dropOldCache() {
     try {
@@ -4466,12 +4507,14 @@
       if (!Array.isArray(d.entries) && !Array.isArray(d.plans) && !Array.isArray(d.favorites)) throw new Error('format');
       // 0.8.9 : une sauvegarde complète remplace les données de l'app (avant : elle s'ajoutait aux données présentes).
       const full = d.kind !== 'favorites' && d.kind !== 'plans';
-      if (full && hasUserData()) {
+      const reprise = full && lsGet(REPRISE_KEY) === '1';   // 0.21.0 : après des séries illisibles, rien de ce qui a été sauvé n'est remplacé
+      if (full && !reprise && hasUserData()) {
         if (!(await confirmDialog({ title: T('Remplacer tes données ?'), text: T('Les séries, séances et favoris de l’app seront remplacés par ceux du fichier. Les réglages restent.'), yes: T('Remplacer'), no: T('Annuler') }))) return false;
       }
-      if (full) clearUserData();
+      if (full && !reprise) clearUserData();
       const r = mergeData(d, d.kind === 'favorites' ? ['favs'] : d.kind === 'plans' ? ['plans'] : null);
       await saveUser();
+      if (reprise && r.added) lsSet(REPRISE_KEY, '');
       await migrateAliases();
       const bits = [];
       if (Array.isArray(d.entries)) bits.push(plural(r.added, 'série ajoutée', 'séries ajoutées') + (r.dupes ? ', ' + plural(r.dupes, 'déjà présente', 'déjà présentes') : '') + (r.invalid ? ', ' + plural(r.invalid, 'ligne invalide ignorée', 'lignes invalides ignorées') : ''));
@@ -6680,6 +6723,7 @@
     if (rec) await nasFetch('/api/collections/worklog/records/' + rec.id, { method: 'PATCH', body });
     else await nasFetch('/api/collections/worklog/records', { method: 'POST', body });
     NAS.base = at;
+    if (NAS.fusion) { delete NAS.fusion; lsSet(REPRISE_KEY, ''); }
     if (NAS.back) sent.forEach((k) => { delete NAS.back[k]; });
   }
   function applyRemote(d) {
@@ -6712,16 +6756,16 @@
       const r = await fetch(DRV.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ pw: DRV.pw, data }), signal: ctrl.signal, redirect: 'follow' });
       let b = null; try { b = await r.json(); } catch (e) { /* réponse illisible */ }
       if (!r.ok || !b || b.ok !== true) throw Object.assign(new Error('drive'), { code: b && b.err === 'pw' ? 'pw' : 'srv' });
-      DRV.last = Date.now(); delete DRV.err; saveDrv(); paintGear();
+      DRV.last = Date.now(); delete DRV.err; delete DRV.pause; saveDrv(); paintGear();
       return true;
     } catch (e) {
       DRV.err = e.code === 'pw' ? 'pw' : e.code === 'srv' ? 'srv' : 'net'; saveDrv(); paintGear();
       return false;
     } finally { clearTimeout(tm); }
   }
-  const driveMsg = (c) => (c === 'pw' ? T('Mot de passe refusé par le script.') : c === 'srv' ? T('Le script a répondu une erreur : vérifie l’adresse et le déploiement (accès : tout le monde).') : T('Échec de l’envoi : pas de réseau. Tes données restent sur le téléphone.'));
+  const driveMsg = (c) => (c === 'abime' ? T('Envoi automatique en pause : des données étaient illisibles sur ce téléphone. Importe ta dernière sauvegarde, puis relance.') : c === 'pw' ? T('Mot de passe refusé par le script.') : c === 'srv' ? T('Le script a répondu une erreur : vérifie l’adresse et le déploiement (accès : tout le monde).') : T('Échec de l’envoi : pas de réseau. Tes données restent sur le téléphone.'));
   let drvTimer = null;
-  function driveSoon() { if (!driveOn()) return; clearTimeout(drvTimer); drvTimer = setTimeout(() => { drivePush(); }, 4000); }
+  function driveSoon() { if (!driveOn() || DRV.pause) return; clearTimeout(drvTimer); drvTimer = setTimeout(() => { drivePush(); }, 4000); }
   window.addEventListener('online', () => { if (driveBad() && !noAuto()) driveSoon(); });
   const DRIVE_SCRIPT = [
     "const MOT_DE_PASSE = 'à changer';",
@@ -6757,6 +6801,39 @@
     nasTimer = setTimeout(() => { nasSync(); }, 4000);
   }
   function rerender() { if (!guarded()) { snapshot(); render(S.stack[S.stack.length - 1]); } }
+  /* 0.21.0 : après une sauvegarde abîmée, le téléphone peut avoir chargé de vieilles valeurs. NAS.fusion.vieux garde leur empreinte ;
+     à la synchro, celles que personne n'a touchées depuis prennent la valeur du NAS, les autres gagnent (mergeData). */
+  function tablesDe(o) {
+    const parId = (l) => Object.fromEntries(l.map((x) => [x.id, x])); const st = cleanSettings(o.settings);
+    return { entries: parId((Array.isArray(o.entries) ? o.entries : []).filter(validEntry).map(normEntry)), sessions: cleanSessions(o.sessions), days: cleanDays(o.days),
+      notes: cleanNotes(o.notes), avis: cleanAvis(o.avis), plans: parId(cleanPlans(o.plans)), schedules: parId(cleanSchedules(o.schedules)),
+      prog: { v: cleanProg(o.prog) }, bw: { v: st.bw }, steps: st.steps };
+  }
+  function empreinte(v) {
+    const t = JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((c) => [c, x[c]])) : x)) || '';
+    let n = 2166136261; for (let i = 0; i < t.length; i++) n = Math.imul(n ^ t.charCodeAt(i), 16777619);
+    return (n >>> 0).toString(36) + '.' + t.length;
+  }
+  function noteVieux(r) {
+    const f = NAS.fusion; f.vieux = f.vieux || {};
+    for (const [k, t] of Object.entries(tablesDe(userData()))) {
+      const tout = r.tout || r.champs.has(k === 'bw' || k === 'steps' ? 'settings' : k);
+      for (const id of Object.keys(t)) if (tout || (k === 'entries' && r.ids.has(id))) (f.vieux[k] = f.vieux[k] || {})[id] = empreinte(t[id]);
+    }
+  }
+  function nasConflits(d, f) {
+    const ici = tablesDe(userData()); const la = tablesDe(d);
+    for (const [k, vieux] of Object.entries(f.vieux || {})) {
+      const pris = {};
+      for (const id of Object.keys(vieux)) if (la[k][id] && ici[k][id] && empreinte(ici[k][id]) === vieux[id]) pris[id] = la[k][id];
+      if (Array.isArray(S[k])) S[k] = S[k].map((x) => pris[x.id] || x);
+      else if (k === 'prog') S.prog = pris.v || S.prog;
+      else if (k === 'bw') S.settings.bw = pris.v || S.settings.bw;
+      else Object.assign(k === 'steps' ? S.settings.steps : S[k], pris);
+    }
+    // « Tout supprimer » pendant que des séries étaient illisibles : celles du NAS d'avant l'effacement sont supprimées aussi.
+    if (f.vide) for (const e of Object.values(la.entries)) if (((d.savedAt || 0) <= f.vide || e.created <= f.vide) && !ici.entries[e.id]) S.gone.ids[e.id] = f.vide;
+  }
   /* Synchronise : envoie les changements faits sur ce téléphone et récupère ceux faits ailleurs.
      Si les deux ont changé depuis la dernière fois, les données sont fusionnées (rien n'est perdu). */
   async function nasSync(opts) {
@@ -6769,12 +6846,13 @@
         const rec = await nasGet();
         const base = NAS.base || 0;
         const rAt = remoteAt(rec);
-        const localChanged = S.savedAt > base;
+        const localChanged = S.savedAt > base || !!NAS.fusion;   // 0.21.0 : fusion = séries illisibles au chargement, jamais de remplacement
         if (!rec) await nasPush(null);
-        else if (rAt > base) {
+        else if (rAt > base || NAS.fusion) {
           nasQuiet = true;
           try {
             if (localChanged) {   // modifié ici et ailleurs : on fusionne puis on renvoie le tout
+              if (NAS.fusion) nasConflits(rec.data || {}, NAS.fusion);
               mergeData(rec.data || {}, null, true);
               await saveUser({ quiet: true });
               await nasPush(rec);
@@ -6805,7 +6883,7 @@
       if (!rec) { toast(T('Aucune donnée sur ton NAS pour l’instant.')); return false; }
       nasQuiet = true;
       try { applyRemote(rec.data || {}); await saveUser({ quiet: true, at: remoteAt(rec) }); } finally { nasQuiet = false; }
-      NAS.base = remoteAt(rec); NAS.last = Date.now(); NAS.err = ''; saveNas();
+      NAS.base = remoteAt(rec); NAS.last = Date.now(); NAS.err = ''; delete NAS.fusion; lsSet(REPRISE_KEY, ''); saveNas();
       toast(T('Données récupérées depuis ton NAS'));
       return true;
     } catch (e) { NAS.err = nasMsg(e); saveNas(); toast(NAS.err, { ms: 5000 }); return false; }
@@ -6984,7 +7062,7 @@
       const keep = () => {
         const u = url.value.trim();
         if (u && !DRIVE_RE.test(u)) { msg.textContent = T('Adresse invalide : elle commence par https://script.google.com/macros/s/ et finit par /exec.'); return false; }
-        msg.textContent = ''; DRV.url = u; DRV.pw = pw.value; delete DRV.err; saveDrv(); paintGear(); return true;
+        msg.textContent = ''; DRV.url = u; DRV.pw = pw.value; if (DRV.pause) DRV.err = 'abime'; else delete DRV.err; saveDrv(); paintGear(); return true;
       };
       url.addEventListener('change', keep); pw.addEventListener('change', keep);
       const status = driveBad() ? h('div', { class: 'st', role: 'alert' }, h('span', { class: 'dot' }), h('span', { text: driveMsg(DRV.err) }))
@@ -7103,6 +7181,7 @@
     S.stack = [{ view: 'home', arg: null, ui: null }];
     history.replaceState({ i: 0, view: 'home', arg: null }, '');
     render(S.stack[0]);
+    if (S.damaged) toast(nasOn() && !driveMode() ? T('Des données étaient illisibles sur ce téléphone. Synchronise avec ton NAS pour les retrouver.') : T('Des données étaient illisibles sur ce téléphone. Importe ta dernière sauvegarde pour les retrouver : le reste est gardé.'), { ms: 15000 });
     // 0.9.0 : après un rechargement (changement de langue), iOS dessine la barre du bas trop haut tant qu'on n'a pas touché
     // l'écran ; un petit défilement aller-retour la remet en place (même remède qu'après la fermeture du clavier, 0.8.9).
     const nudge = () => { window.scrollBy(0, 1); window.scrollBy(0, -1); if (navEl) { navEl.style.display = 'none'; void navEl.offsetHeight; navEl.style.display = ''; } barFix(); };   // page courte : pas de défilement possible, on redessine la barre

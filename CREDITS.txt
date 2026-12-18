@@ -17,7 +17,8 @@ WorkLog - crédits des données et des images
   legcurl.bin, adduct.bin, shoulder.bin, chin.bin, decl.bin, row.bin,
   cage.bin, smith.bin, banc_plat.bin, banc_couche.bin, station.bin, hyper.bin, ballon.bin,
   mollets_debout.bin, mollets_assis.bin, mollets_donkey.bin,
-  trap_bar.bin, twist.bin) : modèles originaux
+  trap_bar.bin, twist.bin, legcurl_assis.bin, multi_hanche.bin, lombaires_assis.bin,
+  hanche_genoux.bin, pec_deck.bin, barre_t.bin, pupitre.bin, pupitre_machine.bin) : modèles originaux
   du projet, sans source extérieure.
 - Police Hubot Sans (fonts/hubot-sans-*.woff2) : Copyright 2021 The Hubot Sans Project Authors (github.com/github/hubot-sans),
   licence SIL Open Font License 1.1 (fonts/OFL.txt). Fichiers fournis par Fontsource, non modifiés.

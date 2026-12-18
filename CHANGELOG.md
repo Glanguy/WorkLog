@@ -1,5 +1,18 @@
 # WorkLog : historique des versions
 
+## 0.21.0
+**30 nouveaux exercices en 3D**
+- Épaules : développé militaire nuque assis, développé Arnold, élévation latérale allongé sur le côté, élévations frontales (aux haltères, à la barre, à deux mains avec un haltère), oiseau assis à la machine, élévations en Y et en T sur banc incliné, rotation interne à la poulie.
+- Pectoraux : écarté couché et incliné aux haltères, écarté à la machine, pull-over à l’haltère et à la barre, développé couché prise serrée, développé décliné à la barre.
+- Bras : curl à la barre, curl inversé, curl pupitre à la barre et à la machine, curl poignets dans les deux sens, extension des triceps allongé aux haltères, dips entre deux bancs.
+- Dos : rowing T-bar et extension du dos à la machine.
+- Jambes et fessiers : leg curl assis, extension de hanche à la machine, debout ou buste couché.
+
+**Corrections**
+- Si le réseau coupe un instant, la machine ou les poids d’un exercice en 3D se chargent de nouveau tout seuls. Avant, ils pouvaient manquer jusqu’à la fermeture de l’app.
+- Si une partie de tes données devient illisible sur le téléphone, l’app charge tout le reste, garde l’original de côté et te prévient. Elle reprend ce qui manque dans la deuxième copie du téléphone ou sur ton NAS, s’ils l’ont encore. Avant, elle pouvait tout effacer ou ne plus rien charger.
+- Dans ce cas, ta sauvegarde Google Drive n’est plus remplacée automatiquement, et importer un fichier complète tes données au lieu de les remplacer.
+
 ## 0.20.2
 **Séries d’échauffement**
 - Seules les vraies séries comptent pour passer à l’exercice suivant. Avec 3 séries prévues, l’exercice suivant est proposé après 3 vraies séries, quel que soit le nombre d’échauffements.
