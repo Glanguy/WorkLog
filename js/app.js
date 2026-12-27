@@ -16,7 +16,7 @@
   const DAMAGED_KEY = 'worklog.abime.v1';   // sauvegarde illisible mise de côté, si IndexedDB ne marche pas
   const REPRISE_KEY = 'worklog.reprise.v1';   // séries à reprendre : le prochain import complète les données au lieu de les remplacer
   const DATA_V = 2;
-  const APP_VERSION = '0.22.0';
+  const APP_VERSION = '0.23.0';
   const SYNC_KEY = 'worklog.sync.v1';   // connexion au NAS : jeton et suivi, gardés sur ce téléphone uniquement
   const LANG_KEY = 'worklog.lang';
   const NS = 'http://www.w3.org/2000/svg';

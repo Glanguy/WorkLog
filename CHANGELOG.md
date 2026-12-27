@@ -1,5 +1,12 @@
 # WorkLog : historique des versions
 
+## 0.23.0
+**20 exercices courants en 3D**
+- Haltères : élévation latérale, curl biceps, développé debout, développé incliné, curl pupitre à un bras.
+- Jambes et fessiers : squat avant, goblet squat, fente arrière, squat bulgare (squat fendu sur une jambe), hip thrust à la barre.
+- Poids du corps : pompe, gainage sur les avant-bras, mountain climber, dead bug, roue abdominale.
+- Poulie : extension des triceps, curl, curl marteau à la corde, face pull, pull through.
+
 ## 0.22.0
 **14 exercices en 3D, pour les petits muscles**
 - Épaules : scaption aux haltères et pompe scapulaire, bras tendus, où seules les épaules avancent et reculent.
