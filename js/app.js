@@ -16,7 +16,7 @@
   const DAMAGED_KEY = 'worklog.abime.v1';   // sauvegarde illisible mise de côté, si IndexedDB ne marche pas
   const REPRISE_KEY = 'worklog.reprise.v1';   // séries à reprendre : le prochain import complète les données au lieu de les remplacer
   const DATA_V = 2;
-  const APP_VERSION = '0.21.0';
+  const APP_VERSION = '0.22.0';
   const SYNC_KEY = 'worklog.sync.v1';   // connexion au NAS : jeton et suivi, gardés sur ce téléphone uniquement
   const LANG_KEY = 'worklog.lang';
   const NS = 'http://www.w3.org/2000/svg';
@@ -226,7 +226,7 @@
     add: ['adductors', T('Adducteurs'), 'adductors'], grandAdd: ['adductor magnus', T('Grand adducteur'), 'adductors'], longAdd: ['adductor longus', T('Long adducteur'), 'adductors'], gracile: ['gracilis', T('Gracile'), 'adductors'], pectine: ['pectineus', T('Pectiné'), 'adductors'],
     quad: ['quadriceps', T('Quadriceps'), 'quadriceps'], droitFem: ['rectus femoris', T('Droit fémoral'), 'quadriceps'], vasteLat: ['vastus lateralis', T('Vaste latéral'), 'quadriceps'], vasteMed: ['vastus medialis', T('Vaste médial'), 'quadriceps'],
     ham: ['hamstrings', T('Ischio-jambiers'), 'hamstrings'], bicFem: ['biceps femoris', T('Biceps fémoral'), 'hamstrings'], semi: ['semitendinosus', T('Semi-tendineux et semi-membraneux'), 'hamstrings'],
-    calf: ['calves', T('Mollets'), 'calves'], gastroMed: ['medial gastrocnemius', T('Gastrocnémien médial'), 'calves'], gastroLat: ['lateral gastrocnemius', T('Gastrocnémien latéral'), 'calves'], soleus: ['soleus', T('Soléaire'), 'calves'],
+    calf: ['calves', T('Mollets'), 'calves'], gastroMed: ['medial gastrocnemius', T('Gastrocnémien médial'), 'calves'], gastroLat: ['lateral gastrocnemius', T('Gastrocnémien latéral'), 'calves'], soleus: ['soleus', T('Soléaire'), 'calves'], fibul: ['fibularis', T('Fibulaires'), 'calves'],
     tib: ['tibialis', T('Tibial antérieur'), 'tibialis'],
   };
   // Muscle entier -> ses portions. 0.15.0 : la fiche ne montre que des portions ; un muscle entier cité par la source (« le quadriceps ») = toutes ses portions au même niveau.
@@ -3051,6 +3051,7 @@
     gastroMed: [T('Le chef intérieur du gastrocnémien, le galbe du mollet.'), T('Monter sur la pointe des pieds jambe tendue, et aider à plier le genou.')],
     gastroLat: [T('Le chef extérieur du gastrocnémien.'), T('Monter sur la pointe des pieds jambe tendue, et aider à plier le genou.')],
     soleus: [T('Muscle plat sous les gastrocnémiens, au bas du mollet.'), T('Monter sur la pointe des pieds, surtout genou plié, comme aux mollets assis.')],
+    fibul: [T('Les muscles du côté extérieur de la jambe, du genou à la cheville.'), T('Tourner la plante du pied vers l’extérieur et aider à monter sur la pointe des pieds.')],
     tib: [T('Muscle à l’avant du tibia.'), T('Relever la pointe du pied.')],
   };
   // Muscle entier -> ses portions (allumées ensemble quand on touche le muscle entier).

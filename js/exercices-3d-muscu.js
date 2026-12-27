@@ -215,6 +215,14 @@
     const e = add(c, add(mul(f, 0.055 * Math.cos(a * D2R)), mul(r, 0.055 * Math.sin(a * D2R))));
     return [cyl(add(c, mul(u, -0.028)), add(c, mul(u, 0.028)), 0.05, SOMBRE, { soft: true, worn: true, name: 'sangle' }), sph(e, 0.014, BAR, { soft: true, worn: true, name: 'sangle' }),
       cyl(e, P, 0.01, WLJ, { soft: true }), sph(P, 0.035, POULIE, { name: 'poulie' })]; });
+  /* Même sangle, mais élastique accroché à un point fixe (pas de poulie). */
+  const sangleE = (sd, P, a) => fn((C) => [...sangle(sd, P, a).f(C).slice(0, 3), sph(P, 0.03, WL_CH, { name: 'ancrage' })]);
+  /* Assis au bord d'un bloc, une main à plat de chaque côté, pied gauche au sol (x = xL) ; la jambe droite est donnée par l'exercice (lot K5). */
+  const SIEGE = () => fn(() => [box([0, 0.226, -0.08], [0.78, 0.452, 0.38], WL_CH, { name: 'siège' })]);
+  const ASSIS = (xL, lR) => { const M = (s) => ({ at: [s * 0.30, 0.488, -0.10], hand: 'flat', hdir: [s * 0.25, 0, 1], p: [s * 0.4, 0, -1] });
+    return { float: true, pelvis: [0, 0.60, 0], rot: [0, 0, 0], lL: flatF(xL, 0.53, { toe: [0.15, 0, 1], p: [xL, 0.3, 1] }), lR, aL: M(1), aR: M(-1) }; };
+  /* Cuisse droite immobile qui tourne sur son axe, genou à 90° : pied écarté de t degrés vers l'extérieur (t < 0 : vers l'intérieur). */
+  const ROTH = (t) => { const d = norm([-0.07, -0.05, 1]), v = ortho([0, -1, 0], d), e = add(mul(v, Math.cos(t * D2R)), mul(cross(d, v), -Math.sin(t * D2R))); return { d, e, p: mul(e, -1), foot: 5 }; };
   /* Face à la colonne (rail central de 6 cm en x = 0, face avant à z - 0,04) : une paume posée de chaque côté du rail, doigts à peine pliés (close 0.3 : plus fermés, ils entrent dedans). */
   const RAIL = (s, y, z) => grip([s * 0.034, y, z], [0, 0.12, 1], [-s, 0, 0], { close: 0.3, p: [s * 0.6, -1, -0.3] });
 
@@ -251,6 +259,31 @@
       MESH('haltere', c, { x: [0, -1, 0], y: [0, 0, 1], z: [-1, 0, 0], s: k })];
   });
   const HV = (s, y, z) => grip([s * 0.058, y, z], [-s * 0.15, -1, 0], [-s, 0, 0], { close: 0.55, tendu: 8, p: [s, 0, -0.6] });
+
+  /* Couché sur le côté droit sur un banc plat (tête vers +z, ventre vers +x), bras droit posé sur le banc, avant-bras dans le vide.
+     th : rotation de l'avant-bras, 0 = pouce vers le haut, 90 = paume vers le haut ; le coude E ne bouge pas. */
+  const COTE = () => [dbIn('R'), fn(() => bench(-0.80, 0.58, 0.45, { x: 0.03, w: 0.34 }))];
+  const COTEP = (th) => {
+    const S = [-0.042, 0.637, 0.533], E = [0.134, 0.516, 0.321], d = norm([0.75, -0.10, 0.64]), t = ortho([0, 1, 0], d);
+    const n = add(mul(cross(t, d), Math.cos(th * D2R)), mul(t, Math.sin(th * D2R)));
+    return { float: true, pelvis: [-0.02, 0.655, 0], rot: [90, 0, 0, 90], lumbar: [0, 18, 0], chest: [0, 18, 0], neck: [0, 15, 0],
+      lR: { d: [0.57, -0.045, -0.82], e: [-0.35, -0.02, -0.94], p: [1, 0, 0], foot: 20 }, lL: { d: [0.42, -0.12, -0.90], e: [-0.10, -0.06, -0.99], p: [1, 0, 0], foot: 20 },
+      aR: grip(add(E, add(mul(d, 0.384), mul(n, 0.028))), d, n, { p: sub(E, S) }),
+      aL: { at: [0.165, 0.48, 0.14], hand: 'flat', hdir: [0.05, 0, -1], p: [1, 0.5, -0.5] } };
+  };
+
+  /* Disque tenu contre la tête (lot K3). TDISC(N1, rot, av) : N1 = base du cou dans le monde, rot = bascule du buste, av = 1 disque sur le front, -1 derrière la tête.
+     prop : disque attaché à l'os de la tête ; main(n, h, p) : main au bord du disque pour n degrés de cou et h degrés de tête (+ = menton vers la poitrine), p = pôle du coude.
+     o : g = prise, d = doigts, n = paume, dans le repère du disque [côté, sommet du crâne, extérieur]. Pose milieu nécessaire : sans elle les mains quittent le disque de 17 mm en route. */
+  const TDISC = (N1, rot, av, o) => {
+    const t = (av > 0 ? 24 : 14) * D2R, c = av > 0 ? [0, 0.180, 0.100] : [0, 0.131, -0.105], N = [0, Math.sin(t), av * Math.cos(t)], U = [0, Math.cos(t), -av * Math.sin(t)], r = 0.11, ep = 0.031;   // repère de la tête : c = centre de la face posée, N = vers l'extérieur, U = vers le sommet du crâne
+    return {
+      prop: fn((C) => { const T = C.bone('Head'); return [MESH('disques', T.at(add(c, mul(N, ep / 2 - 0.001))), { x: T.dir(N), y: T.dir(U), z: T.dir(cross(N, U)), s: [0.4, r / 0.2, r / 0.2], held: true })]; }),
+      main: (n, h, p) => { const H = add(add(add(N1, rotX([0, 0.03, 0.01], rot + n / 3)), rotX([0, 0.03, 0.01], rot + 2 * n / 3)), rotX([0, 0.03, 0.007], rot + n)), R = (v) => rotX(v, rot + n + h);
+        return (s) => { const X = (v) => [s * v[0], v[1], v[2]], M = (x, u, k) => add([x, 0, 0], add(mul(U, u), mul(N, k)));   // côté, sommet du crâne, extérieur
+          return grip(add(H, R(X(add(c, M(o.g[0], o.g[1], o.g[2]))))), R(X(M(...o.d))), R(X(M(...o.n))), { close: o.close, p: X(p) }); }; },
+    };
+  };
 
   /* Allongé sur le banc plat (corps de e0025) ; main(s) : pose du bras. S0 : milieu des épaules dans cette pose, SI : sur le banc incliné de e0047. */
   const COUCHE = (main) => ({ float: true, pelvis: [0, 0.605, 0.05], rot: [-90, 0, 0], neck: [8, 0, 0], lL: flatF(0.25, 0.50, { p: [0.5, 1, 0.2] }), lR: flatF(-0.25, 0.50, { p: [-0.5, 1, 0.2] }), aL: main(1), aR: main(-1) });
@@ -789,6 +822,14 @@
           aR: { at: [-0.26, 0.03, 0.50], hand: 'flat', hdir: [-0.1, 0, 1], p: [-1, 0.3, -0.5] }, aL: { atb: [0.02, 0.10, 0.18], pb: [1, -0.3, 0.3], hand: { db: [-1, 0.2, 0], nb: [0, 0, -1] } } },
       },
       seq: [['a', 0.2, 0.8], ['b', 0.1, 0.8], ['a', 0.1, 0.5], ['c', 0.3, 0.5], ['a', 0.2, 0.8], ['b', 0.1, 0.8], ['a', 0.1, 0.5], ['d', 0.3, 0.5]] },
+    /* Bras tendus, mains et avant-pieds fixes : seules les épaules avancent (`prot`), le corps droit pivote sur les orteils. */
+    { id: 'e3021', lib: true, name: 'Pompe scapulaire', en: 'Scapula push-up', mus: mus(m2('serr', 1)), cam: { yaw: 95, pitch: 15 },
+      poses: (() => { const P = (prot, rot, y, z, f) => { const c = Math.cos(f * D2R), s = Math.sin(f * D2R);   // f : pied sous l'horizontale ; cheville calculée depuis l'avant-pied (z -0,90)
+        const L = (x) => ({ at: [x, 0.035 + 0.15 * s + 0.0775 * c, -0.90 - 0.15 * c + 0.0775 * s], foot: { toe: [0, -s, c], up: [0, c, s] }, toes: f - 3 });
+        const A = (k) => ({ at: [k * 0.22, 0.03, 0.299], hand: 'flat', hdir: [k * 0.1, 0, 1], p: [k, 0.3, -0.5] });
+        return { float: true, pelvis: [0, y, z], rot: [rot, 0, 0], neck: [-14, 0, 0], prot, lL: L(0.10), lR: L(-0.10), aL: A(1), aR: A(-1) }; };
+        return { a: P(-15, 73.32, 0.4438, -0.1115, 57.68), b: P(18, 68.68, 0.5087, -0.1199, 62.32) }; })(),
+      seq: [['a', 0.4, 1.0], ['b', 0.6, 1.2]] },
     /* ======================= ÉPAULES ======================= */
     { id: 'Alternating_Deltoid_Raise', lib: true, interp: 'arc', tendu: 10, name: 'Élévation deltoïdes alternée aux haltères', en: 'Alternating deltoid raise', mus: mus(m2('deltA', 1), m2('deltM', 1), m2('pecClav', 2), m2('supra', 2)), cam: { yaw: 40, pitch: 8 },
       /* Consigne : les deux haltères ensemble, une répétition devant soi, la suivante sur les côtés, coudes légèrement fléchis. */
@@ -1882,6 +1923,115 @@
             aL: reach(SH(1), [0.27, 0.74, 0.03], [-1, 0, 0], { p: [0.2, 0, -1] }), aR: grip(add(E, add(mul(d, 0.384), mul(n, 0.028))), d, n, { p: sub(E, S) }) }; };
         return { a: P(38), b: P(-52) }; })(),
       seq: [['a', 0.3, 1.2], ['b', 0.4, 1.3]] },
+
+    /* ---------- Épaule et avant-bras (lot K2) ---------- */
+    /* Debout, buste immobile : les deux bras montent à l'horizontale dans le plan de l'omoplate, 32° en avant du plan de côté ; t : angle du bras depuis la verticale, v : rotation du pouce vers l'avant (0 = pouce dans le plan, donc vers le haut bras levé). */
+    { id: 'Dumbbell_Scaption', lib: true, interp: 'fk', tendu: 10, name: 'Scaption aux haltères', en: 'Dumbbell scaption', mus: mus(m2('supra', 1), m2('deltM', 1), m2('deltA', 2)), cam: { yaw: 35, pitch: 22 },
+      props: dbs(),
+      poses: (() => { const M = (t, v, p) => (s) => {
+          const c = Math.cos(t * D2R), n = Math.sin(t * D2R), h = [s * Math.cos(32 * D2R), 0, Math.sin(32 * D2R)], N = [-s * h[2], 0, s * h[0]];   // h : direction horizontale du plan, N : sa normale vers l'avant
+          const d = add(mul(h, n), [0, -c, 0]), pouce = add(mul(add(mul(h, c), [0, n, 0]), Math.cos(v * D2R)), mul(N, Math.sin(v * D2R))), S = [s * 0.205, 1.369, -0.007];
+          return reach(S, add(S, mul(d, 0.68)), mul(cross(d, pouce), s), { p: [s * p[0], p[1], p[2]] }); };
+        return DEBOUT(M(11, 33, [0, 0, -1]), M(90, 0, [0.1, -0.8, -0.5])); })(),
+      seq: [['a', 0.3, 1.3], ['b', 0.4, 1.5]] },
+
+    /* Couché sur le côté droit : seul l'avant-bras tourne, de la paume vers le haut au pouce vers le haut. */
+    { id: 'e0347', lib: true, interp: 'fk', name: "Pronation de l'avant-bras allongé à l'haltère", en: 'Dumbbell lying pronation', side: true, mus: { flexR: 1 }, cam: { yaw: 70, pitch: 25 },
+      props: COTE(), poses: { a: COTEP(75), b: COTEP(0) },
+      seq: [['a', 0.3, 1.2], ['b', 0.4, 1.4]] },
+
+    { id: 'e0349', lib: true, interp: 'fk', name: "Inclinaison du poignet allongé à l'haltère", en: 'Dumbbell lying radial deviation', side: true, mus: { extR: 1, flexR: 2 }, cam: { yaw: 70, pitch: 25 },
+      props: COTE(),
+      /* L'haltère bascule d'avant en arrière : seul le poignet bouge, dans le plan vertical de l'avant-bras (u : degrés côté petit doigt, négatif côté pouce) ; l'avant-bras descend de 20°, donc haltère vertical à -20. */
+      poses: (() => { const S = [-0.042, 0.637, 0.533], E = [0.175, 0.518, 0.364], d = norm([0.715, -0.342, 0.61]), t = ortho([0, 1, 0], d), n = cross(t, d);
+        const P = (u) => { const f = add(mul(d, Math.cos(u * D2R)), mul(t, -Math.sin(u * D2R)));
+          return Object.assign(COTEP(0), { aR: grip(add(add(E, mul(d, 0.309)), add(mul(f, 0.075), mul(n, 0.028))), f, n, { p: sub(E, S) }) }); };
+        return { a: P(-20), b: P(30) }; })(),
+      seq: [['a', 0.3, 1.2], ['b', 0.4, 1.4]] },
+
+    /* ---------- Cou (lot K3) ---------- */
+    /* Épaules au bord du banc, tête dans le vide : seuls le cou et la tête tournent, le disque est attaché à la tête. */
+    { id: 'Lying_Face_Up_Plate_Neck_Resistance', lib: true, interp: 'fk', name: 'Renforcement du cou avec disque, allongé sur le dos', en: 'Lying face up plate neck resistance', mus: { neck: 1 }, cam: { yaw: 115, pitch: 20 },
+      ...(() => { const T = TDISC([0, 0.5752, -0.520], -90, 1, { g: [0.122, 0, 0.042], d: [-0.6, 1, 0], n: [-0.7, 0, -0.7], close: 0.2 });
+        const P = (n, h, p) => Object.assign(COUCHE(T.main(n, h, p)), { neck: [n, 0, 0], head: [h, 0, 0] });
+        return { props: [T.prop, fn(() => bench(-0.45, 0.42, 0.44))], poses: { a: P(-28, -14, [0.64, 0.77, -0.04]), m: P(0, 0, [0.60, 0.72, 0.35]), b: P(28, 14, [0.49, 0.56, 0.67]) } }; })(),
+      seq: [['a', 0.3, 0.8], ['m', 0, 0.8], ['b', 0.4, 0.9], ['m', 0, 0.9]] },
+
+    { id: 'Lying_Face_Down_Plate_Neck_Resistance', lib: true, interp: 'fk', name: 'Renforcement de la nuque avec disque, allongé face au sol', en: 'Lying face down plate neck resistance', mus: mus(m2('trapSup', 1)), cam: { yaw: 65, pitch: 25 },
+      ...(() => { const T = TDISC([0, 0.6349, 0.6186], 88, -1, { g: [0.105, 0, 0.027], d: [-0.6, 1, 1.3], n: [-0.9, 0, -0.45], close: 0.3 });
+        const L = (s) => ({ d: [s * 0.12, -0.06, -1], e: [0, 0.35, -0.94], p: [0, -1, 0], foot: 20 });
+        const P = (n, h, p) => ({ float: true, pelvis: [0, 0.585, 0.05], rot: [88, 0, 0], neck: [n, 0, 0], head: [h, 0, 0], lL: L(1), lR: L(-1), aL: T.main(n, h, p)(1), aR: T.main(n, h, p)(-1) });
+        return { props: [T.prop, fn(() => bench(-0.75, 0.46, 0.457))], poses: { a: P(26, 12, [0.86, -0.50, 0.10]), m: P(-4, -2, [0.80, -0.55, 0.30]), b: P(-34, -16, [0.65, -0.55, 0.50]) } }; })(),
+      seq: [['a', 0.3, 0.8], ['m', 0, 0.8], ['b', 0.4, 0.9], ['m', 0, 0.9]] },
+
+    /* ---------- Tronc au poids du corps (lot K4) ---------- */
+    /* Bassin basculé en arrière et immobile, bas du dos plaqué (Kendall p211) : seules les hanches bougent, jambes de 88° à 10° du sol. */
+    { id: 'wl39', st: false, name: 'Descente des jambes tendues, dos plaqué', en: 'Double leg lowering, back flat', leaf: 'abdos', p: 'abdominals', s: ['obliques', 'hip flexors'], mus: mus(m2('abs', 1), m2('obl', 1), m2('psoas', 2), m2('droitFem', 2)), cam: { yaw: 70, pitch: 22 },
+      poses: (() => { const L = (s, deg) => { const c = Math.cos(deg * D2R), n = Math.sin(deg * D2R); return { d: [s * 0.01, n, c], e: [s * 0.01, n, c], p: [0, c, -n], foot: 25 }; };
+        const A = (s, at, u, k, pb) => ({ atb: at, hand: { db: [-s * 0.8, u, k], nb: [-s * 0.2, 0, -1] }, close: 0.1, pb });   // bras croisés : avant-bras gauche en haut de la poitrine, droit en bas, sans contact
+        const P = (deg) => ({ float: true, pelvis: [0, 0.172, 0], rot: [-108, 0, 0], lumbar: [26, 0, 0], chest: [-6, 0, 0], neck: [-24, 0, 0], head: [20, 0, 0], lL: L(1, deg), lR: L(-1, deg), aL: A(1, [0.02, 0.18, 0.238], 0.5, -0.55, [1, -1, -0.35]), aR: A(-1, [-0.014, 0.022, 0.2], -0.2, -0.37, [-1, -0.76, 0.08]) });
+        return { a: P(88), b: P(10) }; })(),
+      seq: [['a', 0.3, 2.4], ['b', 0.3, 1.8]] },
+
+    /* Debout sur la jambe droite : le bassin tourne autour de la hanche droite, le côté gauche monte (Kendall p183) ; la colonne lombaire compense, épaules horizontales. */
+    { id: 'wl40', st: false, name: 'Élévation du bassin debout', en: 'Standing hip hike', side: true, leaf: 'abdos', p: 'obliques', s: ['abductors', 'lower back'], mus: { oblL: 1, moyFessR: 1, lowL: 2 }, cam: { yaw: 170, pitch: 8 },
+      poses: (() => { const H = 0.098, A = (s) => ({ db: [s * 0.30, -1, 0.02], eb: [s * 0.22, -1, 0.10], close: 0.3 });
+        const P = (t) => { const c = Math.cos(t * D2R), n = Math.sin(t * D2R);
+          return { float: true, pelvis: [H * (c - 1), 0.9365 + H * n, 0], rot: [0, 0, -t], lumbar: [0, t, 0], lR: flatF(-0.045, 0, { toe: [-0.1, 0, 1] }), lL: { at: [0.12 + 2 * H * (c - 1), AH + 2 * H * n, 0], foot: 'flat', toe: [0.1, 0, 1] }, aL: A(1), aR: A(-1) }; };
+        return { a: P(0), b: P(14) }; })(),
+      seq: [['a', 0.3, 1.2], ['b', 0.5, 1.4]] },
+
+    /* ---------- Hanche (lot K5) ---------- */
+    /* Couché sur le côté droit (tête vers +z, ventre vers +x), buste relevé sur la main droite, jambe gauche passée devant, pied à plat : la jambe droite tendue monte de 24° derrière elle (Kendall p426). */
+    { id: 'e3667', lib: true, name: 'Adduction de hanche allongé sur le côté (homme)', en: 'Side lying hip adduction (male)', side: true, mus: { pectineR: 1, longAddR: 1, grandAddR: 1, gracileR: 1 }, cam: { yaw: 75, pitch: 24 },
+      poses: (() => { const J = (th) => ({ d: [0, Math.sin(th * D2R), -Math.cos(th * D2R)], p: [1, 0, 0], foot: 5 });
+        const P = (th) => ({ float: true, pelvis: [0, 0.212, 0], rot: [84, 0, 0, 90], lumbar: [0, 20, 0], chest: [0, 28, -15], neck: [0, -10, 0], lR: J(th),
+          lL: flatF(0.26, -0.42, { toe: [1, 0, -0.5], p: [0.3, 1, 0] }),
+          aR: { at: [0.12, 0.036, 1.04], hand: 'flat', hdir: [0.4, 0, 1], p: [0, 0.3, 1] }, aL: { at: [0.34, 0.036, 0.30], hand: 'flat', hdir: [1, 0, 0.5], p: [0.3, 0.5, -1] } });
+        return { a: P(-2.6), b: P(21.4) }; })(),
+      seq: [['a', 0.3, 1.2], ['b', 0.5, 1.3]] },
+
+    /* Élastique ancré à gauche, qui passe derrière le mollet gauche : le pied droit part vers l'extérieur, la cuisse tourne sur place (Kendall p429). */
+    { id: 'e0996', lib: true, name: 'Rotation interne de hanche assis à l’élastique', en: 'Band seated hip internal rotation', side: true, mus: { tflR: 1, moyFessR: 1 }, cam: { yaw: -55, pitch: 12 },
+      props: [SIEGE(), sangleE('R', [0.85, 0.24, 0.12], -130)],
+      poses: { a: ASSIS(0.17, ROTH(-12)), b: ASSIS(0.17, ROTH(32)) },
+      seq: [['a', 0.3, 1.2], ['b', 0.5, 1.4]] },
+
+    /* Élastique ancré à droite : le pied droit revient vers l'intérieur, jambe gauche écartée pour lui laisser la place (Kendall p431). Caméra derrière à droite : le piriforme ne se voit pas de face. */
+    { id: 'wl41', st: false, name: 'Rotation externe de hanche assis à l’élastique', en: 'Band seated hip external rotation', side: true, leaf: 'fessiers-ischios', p: 'glutes', s: [], mus: { pirR: 1 }, cam: { yaw: -120, pitch: 12 },
+      props: [SIEGE(), sangleE('R', [-0.95, 0.24, 0.38], 90)],
+      poses: { a: ASSIS(0.31, ROTH(30)), b: ASSIS(0.31, ROTH(-28)) },
+      seq: [['a', 0.3, 1.2], ['b', 0.5, 1.4]] },
+
+    /* Buste droit et immobile : seul le genou droit monte, hanche de 87° à 118° de flexion, tibia vertical (Kendall p422). */
+    { id: 'wl42', st: false, name: 'Lever de genou assis', en: 'Seated knee raise', side: true, leaf: 'quadriceps', p: 'hip flexors', s: ['quadriceps'], mus: { psoasR: 1, droitFemR: 2, tflR: 2 }, cam: { yaw: -45, pitch: 20 },
+      props: [SIEGE()],
+      poses: (() => { const G = (t) => ({ d: [-0.07, Math.sin(t * D2R), Math.cos(t * D2R)], e: [0, -1, 0], p: [0, 1, 0.3], foot: 5 });
+        return { a: ASSIS(0.17, G(-3)), b: ASSIS(0.17, G(28)) }; })(),
+      seq: [['a', 0.3, 1.2], ['b', 0.5, 1.4]] },
+
+    /* ---------- Pied (lot K6) ---------- */
+    /* Talon droit au bord d'une marche basse, avant du pied dans le vide : le pied pivote sur le talon (24° vers le bas à 5° vers le haut, semelle), le bassin suit de 2,7 cm. Élastique de la main droite à la marche, comme sur le gif. */
+    { id: 'e1000', lib: true, name: 'Relevé de pointe sur une jambe à l’élastique', en: 'Band single leg reverse calf raise', side: true, mus: { tibR: 1 }, cam: { yaw: -40, pitch: 10 },
+      props: [fn(() => [box([0, 0.065, -0.16], [0.60, 0.13, 0.32], WL_DK, { name: 'marche' }), box([0, 0.135, -0.16], [0.60, 0.01, 0.32], WL_VI, { name: 'marche' })]), bandTo('R', [0.27, 0.142, -0.012])],
+      poses: (() => { const P = (t, y) => { const e = [0, Math.sin(t * D2R), Math.cos(t * D2R)], u = [0, e[2], -e[1]];   // t : pointe au-dessus de l'horizontale
+        return { float: true, pelvis: [0, y, 0.02], lL: { d: [0.03, -1, 0.05], e: [0.03, -0.45, -0.89], foot: 30 },
+          lR: { at: add([-0.07, 0.142, -0.01], add(mul(e, 0.04), mul(u, 0.0935))), p: [-0.05, 0, 1], foot: { toe: e, up: u } },
+          aR: grip([-0.24, y - 0.175, 0.26], [0, -1, 0.35], [1, 0, 0.1], { p: [-0.3, 0, -1] }),
+          aL: { db: [0.40, -0.65, 0.65], eb: [0.10, 0.85, 0.52], hand: { d: [0.05, 1, 0.1], n: [-0.1, -0.1, 1] } } }; };
+        return { a: P(-22, 1.0505), b: P(7, 1.0773) }; })(),
+      seq: [['a', 0.3, 1.0], ['b', 0.5, 1.2]] },
+
+    /* Assis, jambes tendues, pied droit à 15° de flexion plantaire : la plante tourne de 18° vers l'intérieur à 12° vers l'extérieur autour de l'axe long du pied. Élastique ancré à gauche, devant le pied gauche (Kendall p412). */
+    { id: 'wl43', st: false, name: 'Éversion du pied à l’élastique', en: 'Band foot eversion', side: true, leaf: 'mollets', p: 'calves', s: [], mus: { fibulR: 1 }, cam: { yaw: -60, pitch: 16 },
+      props: [fn((C) => { const J = C.J, e = norm(sub(J.ballR, J.heelR)), u = ortho(sub(J.ankleR, J.heelR), e), m = cross(u, e), A = [0.95, 0.05, 1.12];
+        const q = (x, y) => add(J.ankleR, add(mul(e, 0.12), add(mul(m, x), mul(u, y)))), L = [q(0.078, -0.062), q(0.06, -0.103), q(-0.05, -0.103), q(-0.067, -0.07), q(-0.05, -0.022), q(-0.025, 0.005), q(0.025, 0.012), q(0.06, -0.014)];
+        return [...L.map((p, i) => cyl(p, L[(i + 1) % L.length], 0.009, BAR, { soft: true, worn: true })), cyl(L[0], A, 0.009, BAR, { soft: true }), sph(A, 0.03, WL_CH, { name: 'ancrage' })]; })],
+      poses: (() => { const e = [0, Math.cos(15 * D2R), Math.sin(15 * D2R)], P = (t) => ({ pelvis: [0, 0.12, 0], rot: [-20, 0, 0], neck: [12, 0, 0],   // t : plante vers l'extérieur
+        lL: { d: [0.40, -0.055, 1], foot: 15 }, lR: { d: [-0.04, -0.055, 1], foot: { toe: e, up: add(mul([0, e[2], -e[1]], Math.cos(t * D2R)), [Math.sin(t * D2R), 0, 0]) } },
+        aL: { at: [0.27, 0.03, -0.40], hand: 'flat', hdir: [0.5, 0, -1], p: [0.2, 0.3, -1] }, aR: { at: [-0.27, 0.03, -0.40], hand: 'flat', hdir: [-0.5, 0, -1], p: [-0.2, 0.3, -1] } });
+        return { a: P(-18), b: P(12) }; })(),
+      seq: [['a', 0.3, 1.0], ['b', 0.5, 1.2]] },
   ]);
   if (WL3D._dbg) {   // absent des outils qui ne lisent que les fiches
     for (const ex of WL3D._dbg.EX.values()) for (const pr of ex.props || []) if (pr.charge) pr.ex = ex;   // charges mobiles : repos calculé sur le cycle de l'exercice

@@ -1,5 +1,23 @@
 # WorkLog : historique des versions
 
+## 0.22.0
+**14 exercices en 3D, pour les petits muscles**
+- Épaules : scaption aux haltères et pompe scapulaire, bras tendus, où seules les épaules avancent et reculent.
+- Avant-bras : pronation et inclinaison du poignet, allongé avec un haltère.
+- Cou : avec un disque, allongé sur le dos ou face au sol.
+- Tronc : descente des jambes tendues dos plaqué et élévation du bassin debout.
+- Hanches : adduction allongé sur le côté, rotation interne et rotation externe assis à l’élastique, lever de genou assis.
+- Jambes : relevé de pointe sur une jambe et éversion du pied, à l’élastique.
+- Cinq de ces exercices n’existaient pas dans la bibliothèque : la descente des jambes tendues, l’élévation du bassin, la rotation externe de hanche, le lever de genou assis et l’éversion du pied.
+
+**Nouveau muscle : les fibulaires**
+- Ils sont sur le côté extérieur de la jambe. Tu les trouves sur le mannequin et dans l’écran Anatomie, avec leur rôle et leurs exercices.
+
+**Noms corrigés**
+- « Supination de l’avant-bras allongé à l’haltère » devient « Inclinaison du poignet allongé à l’haltère », car c’est le geste montré.
+- « Extension inversée des mollets sur une jambe à l’élastique » devient « Relevé de pointe sur une jambe à l’élastique ».
+- « Renforcement de la nuque avec disque, allongé sur le dos » devient « Renforcement du cou avec disque, allongé sur le dos ».
+
 ## 0.21.0
 **30 nouveaux exercices en 3D**
 - Épaules : développé militaire nuque assis, développé Arnold, élévation latérale allongé sur le côté, élévations frontales (aux haltères, à la barre, à deux mains avec un haltère), oiseau assis à la machine, élévations en Y et en T sur banc incliné, rotation interne à la poulie.
